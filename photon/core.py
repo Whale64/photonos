@@ -5,7 +5,7 @@ import os
 import sys
 import time
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")

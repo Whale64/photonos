@@ -17,6 +17,8 @@ GPM_MOVE, GPM_DRAG, GPM_DOWN, GPM_UP = 1, 2, 4, 8
 GPM_B_RIGHT, GPM_B_MIDDLE, GPM_B_LEFT, GPM_B_UP, GPM_B_DOWN = 1, 2, 4, 16, 32
 SHIFT_MODS = (1 << 0) | (1 << 4) | (1 << 5)          # KG_SHIFT, KG_SHIFTL, KG_SHIFTR
 
+NO_NCURSES_GPM = "photonos-reads-gpm-itself"   # a terminal name no ncurses will match
+
 CONNECT = struct.Struct("@HHHHii")                     # Gpm_Connect
 EVENT = struct.Struct("@BBHhhhhiiihh")                 # Gpm_Event
 
@@ -101,3 +103,44 @@ def convert(ev):
     if not b:
         return None                                   # releases and drags: nothing to do
     return ("mouse", max(0, y - 1), max(0, x - 1), b)  # gpm counts from 1
+
+
+def diagnose(seconds=20):
+    """photon --mouse-test: show what the mouse is doing on this console."""
+    import time
+    print("PhotonOS mouse test")
+    print("  TERM            %s" % os.environ.get("TERM"))
+    try:
+        tty = os.ttyname(sys.__stdout__.fileno())
+    except OSError:
+        tty = "?"
+    print("  terminal        %s" % tty)
+    print("  console number  %s" % console_number())
+    print("  gpm socket      %s" % ("found" if os.path.exists(GPMCTL) else "MISSING (is gpm installed and running?)"))
+    m = GpmMouse.connect()
+    print("  connected       %s" % ("yes" if m else "NO"))
+    if not m:
+        return
+    print("\nClick, drag and scroll for %d seconds (Ctrl+C stops). Nothing should get highlighted.\n" % seconds)
+    import select
+    end = time.time() + seconds
+    try:
+        while time.time() < end:
+            r, _w, _x = select.select([m], [], [], 0.5)
+            if not r:
+                continue
+            try:
+                m.buf += m.sock.recv(4096)
+            except OSError:
+                pass
+            while len(m.buf) >= EVENT.size:
+                ev = EVENT.unpack(m.buf[:EVENT.size])
+                m.buf = m.buf[EVENT.size:]
+                buttons, mods, vc, dx, dy, x, y, etype, clicks, margin, wdx, wdy = ev
+                kinds = [n for bit, n in ((1, "move"), (2, "drag"), (4, "down"), (8, "up")) if etype & bit]
+                print("  %-10s x=%-3d y=%-3d buttons=%d wheel=%d  -> %s" % (
+                    "+".join(kinds) or etype, x, y, buttons, wdy, "click" if convert(ev) else "-"))
+    except KeyboardInterrupt:
+        pass
+    m.close()
+    print("\nDone.")

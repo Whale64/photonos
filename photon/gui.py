@@ -294,8 +294,20 @@ def launch(shell, name, cmd, urlbar=None):
         shell.toast("Opening %s..." % name, "ok", 3)
         return 0, None
     log = data_path("gui.log")
-    # WebKit-based apps draw blank or misplaced areas with their GPU paths on the Pi's driver
-    env = "WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 "
+    # X11 apps (surf and most GUI apps) run through Xwayland, whose GPU paths (glamor, dma-buf) leave
+    # stale or blank areas on the Pi 3's vc4 driver. Plain shared-memory buffers are reliable.
+    # WebKit's own GPU paths misbehave there too.
+    env = "WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 XWAYLAND_NO_GLAMOR=1 "
+    xw = shutil.which("Xwayland")
+    if xw:
+        wrapper = data_path("xwayland-shm.sh")
+        try:
+            with open(wrapper, "w") as f:
+                f.write('#!/bin/sh\nexec %s "$@" -shm\n' % shlex.quote(xw))
+            os.chmod(wrapper, 0o755)
+            env += "WLR_XWAYLAND=%s " % shlex.quote(wrapper)
+        except OSError:
+            pass
     if not os.environ.get("XDG_RUNTIME_DIR") and os.path.isdir("/run/user/%d" % os.getuid()):
         env = "XDG_RUNTIME_DIR=/run/user/%d " % os.getuid()
     split = has_split() and (shell.cfg["gui_layout"] != "full" or not has_cage())

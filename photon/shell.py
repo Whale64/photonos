@@ -177,14 +177,16 @@ class Shell:
         if gpm:
             gpm.close()
             self.gpm = None
-        if self.cfg["mouse"] and core.on_vt():
-            # The Pi's own screen: read gpm directly so clicks never turn into text selection
+        if self.cfg["mouse"] and core.on_vt() and os.path.exists(consolemouse.GPMCTL):
+            # The Pi's own screen: read gpm directly so clicks never turn into text selection.
+            # ncurses' own gpm link is switched off (NCURSES_GPM_TERMS in start()); mousemask(0) goes
+            # first anyway, because gpm gives events to the newest client and that must be us.
+            try:
+                curses.mousemask(0)
+            except curses.error:
+                pass
             self.gpm = consolemouse.GpmMouse.connect()
             if self.gpm:
-                try:
-                    curses.mousemask(0)
-                except curses.error:
-                    pass
                 return
         try:
             if self.cfg["mouse"]:
@@ -415,7 +417,10 @@ class Shell:
         rc = None
         try:
             print("\033[2J\033[H\033[1;36m◆ PhotonOS\033[0m  %s\n" % (title or (cmd if isinstance(cmd, str) else " ".join(cmd))))
-            rc = subprocess.call(cmd, shell=shell)
+            env = dict(os.environ)
+            if env.get("NCURSES_GPM_TERMS") == consolemouse.NO_NCURSES_GPM:
+                del env["NCURSES_GPM_TERMS"]
+            rc = subprocess.call(cmd, shell=shell, env=env)
             if pause:
                 input("\n\033[2m[exit %s] Press Enter to return to PhotonOS...\033[0m" % rc)
         except (KeyboardInterrupt, EOFError):
@@ -1620,6 +1625,7 @@ USAGE = """usage: photon [--app NAME] [--no-splash] [--list] [--version]
   --app NAME    open an app straight away (e.g. --app Monitor)
   --no-splash   skip the boot animation
   --list        list all apps
+  --mouse-test  check the mouse on the Pi's own screen
   --version     print version
 """
 
@@ -1640,6 +1646,9 @@ def start():
             from . import apps
             for cls in apps.REGISTRY:
                 print("%-12s %-9s %s" % (cls.name, cls.cat, cls.desc))
+            return
+        if a == "--mouse-test":
+            consolemouse.diagnose()
             return
         if a == "--no-splash":
             opts["no_splash"] = True
@@ -1663,6 +1672,9 @@ def start():
                 break
             except locale.Error:
                 continue
+    if core.on_vt() and os.path.exists(consolemouse.GPMCTL):
+        # PhotonOS reads gpm itself; ncurses' gpm link would steal clicks and let gpm select text
+        os.environ["NCURSES_GPM_TERMS"] = consolemouse.NO_NCURSES_GPM
     if consolefont.on_console():
         consolefont.load_saved_font()          # in case boot didn't apply the chosen font
         core.CONSOLE_MAP = consolefont.build_map(consolefont.font_chars())

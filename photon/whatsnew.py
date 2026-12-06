@@ -10,6 +10,14 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.4.2", "Mouse and Web, take two", [
+        "Mouse on the Pi's own screen: the console's mouse library was quietly keeping the clicks and "
+        "letting gpm highlight text. PhotonOS now switches that off and reads the mouse itself. "
+        "Programs you open from PhotonOS keep their normal mouse.",
+        "New: photon --mouse-test shows exactly what the mouse is doing, if it ever acts up.",
+        "Web and other GUI apps: windows no longer show blank or misplaced areas. The layer that runs "
+        "X11 apps (Xwayland) now passes pictures through plain memory, which works properly on the Pi 3.",
+    ]),
     ("1.4.1", "Smoother return from GUI apps, Web fix", [
         "After closing a GUI app, PhotonOS waits for the Pi to hand the screen back before restoring "
         "it: theme colours return straight away, the square cursor stays hidden, and the mouse works.",
