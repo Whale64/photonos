@@ -1,4 +1,5 @@
 """Web: a real web browser (surf, WebKit engine with JavaScript) opened next to the stats panel."""
+import os
 import re
 import shlex
 import shutil
@@ -9,10 +10,10 @@ from ..core import App, load_json, save_json
 
 SEARCH = "https://duckduckgo.com/?q=%s"
 HOME = "https://duckduckgo.com/"
-BROWSER_PACKAGES = ["surf", "suckless-tools"]   # suckless-tools = dmenu, surf's Ctrl+G address bar
+BROWSER_PACKAGES = ["surf", "x11-utils", "xdotool"]   # xprop + xdotool let the address bar talk to surf
 
 # shown in the stats panel while Web is open (surf has no buttons)
-KEYS = [("Ctrl+G", "go to address"), ("Ctrl+H", "back"), ("Ctrl+L", "forward"), ("Ctrl+R", "reload"),
+KEYS = [("Ctrl+G", "address bar"), ("Ctrl+H", "back"), ("Ctrl+L", "forward"), ("Ctrl+R", "reload"),
         ("Ctrl+F", "find"), ("Ctrl+N", "find next"), ("Ctrl+Sh+K", "zoom in"), ("Ctrl+Sh+J", "zoom out")]
 
 
@@ -49,7 +50,7 @@ class Web(App):
         if not ok:
             self.os.message("Can't open Web here", gui.wrap(why), "warn")
             return
-        if not shutil.which("surf"):
+        if not (shutil.which("surf") and shutil.which("xprop") and shutil.which("xdotool")):
             if not self.os.confirm("Web needs the surf browser (about 5 MB plus WebKit). Install it?"):
                 return
             if self.os.run_external(self.os.sudo(["apt-get", "install", "-y"] + BROWSER_PACKAGES)) != 0 \
@@ -73,7 +74,15 @@ class Web(App):
         entry = text.strip() or HOME
         data["recent"] = [entry] + [r for r in recent if r != entry][:19]
         save_json("web.json", data)
-        gui.launch(self.os, "Web", "GDK_BACKEND=x11 surf %s" % shlex.quote(url))
+        from ..core import data_path
+        xid_file = data_path("web-xid")
+        try:
+            os.remove(xid_file)
+        except OSError:
+            pass
+        # -x makes surf print its window id, which the address bar uses to talk to it
+        gui.launch(self.os, "Web", "GDK_BACKEND=x11 surf -x %s > %s" % (shlex.quote(url), shlex.quote(xid_file)),
+                   urlbar=xid_file)
 
 
 APPS = [Web]

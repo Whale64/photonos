@@ -109,7 +109,7 @@ if ask "Install optional extras (music player, traceroute, mouse support on the 
 fi
 
 if ask "Add support for graphical apps (opens them on the Pi's monitor next to a stats panel, plus the Web browser, ~120 MB)?"; then
-    $SUDO apt-get install -y sway foot xwayland cage fonts-dejavu-core surf suckless-tools || true
+    $SUDO apt-get install -y sway foot xwayland cage fonts-dejavu-core surf x11-utils xdotool || true
     for g in video render input; do
         getent group "$g" >/dev/null && $SUDO usermod -aG "$g" "$TARGET_USER" 2>/dev/null || true
     done

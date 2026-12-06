@@ -85,7 +85,7 @@ def _keyboard_layout():
 PANEL_SHARE = 0.17   # the stats panel takes ~17% of the screen width, the app gets the rest
 
 
-def split_command(cfg, name, cmd, log):
+def split_command(cfg, name, cmd, log, urlbar=None):
     """Write a sway config + scripts for 'stats panel on the left, app on the right'; return the shell command."""
     from . import core
     w, h = screen_size()
@@ -100,6 +100,21 @@ def split_command(cfg, name, cmd, log):
     with open(panel_sh, "w") as f:
         f.write("#!/bin/sh\nexec foot --app-id=photon-panel --font=%s -o pad=0x0 python3 -c %s %s\n" % (
             shlex.quote("monospace:pixelsize=%d" % font_px), shlex.quote(boot), shlex.quote(name)))
+    bar = ""
+    if urlbar:   # address bar across the top of the app area (Web); urlbar = file where surf writes its window id
+        cell_h = int(font_px * 1.2 + 0.999)
+        bh = 2 * cell_h + 6
+        bar_sh = data_path("gui-urlbar.sh")
+        bboot = "import sys; sys.path.insert(0, %r); from photon.urlbar import main; main(sys.argv[1])" % root
+        with open(bar_sh, "w") as f:
+            f.write("#!/bin/sh\nexec foot --app-id=photon-urlbar --font=%s -o pad=0x2 python3 -c %s %s\n" % (
+                shlex.quote("monospace:pixelsize=%d" % font_px), shlex.quote(bboot), shlex.quote(urlbar)))
+        bar = """gaps top {bh}
+no_focus [app_id="photon-urlbar"]
+for_window [app_id="photon-urlbar"] floating enable, sticky enable, resize set width {bw} px height {bh} px, move absolute position {pw} 0
+bindsym Ctrl+g [app_id="photon-urlbar"] focus
+exec sh {sh}
+""".format(bh=bh, bw=w - pw, pw=pw, sh=shlex.quote(bar_sh))
     layout, variant = _keyboard_layout()
     kb = ""
     if layout:
@@ -117,9 +132,9 @@ gaps left {pw}
 for_window [app_id="photon-panel"] floating enable, sticky enable, resize set width {pw} px height {h} px, move absolute position 0 0
 bindsym Ctrl+Mod1+q exec swaymsg exit
 bindsym Ctrl+Mod1+BackSpace exec swaymsg exit
-exec sh {panel}
+{bar}exec sh {panel}
 exec sh {app}
-""".format(bg=bg, pw=pw, h=h, kb=kb, panel=shlex.quote(panel_sh), app=shlex.quote(app_sh)))
+""".format(bg=bg, pw=pw, h=h, kb=kb, bar=bar, panel=shlex.quote(panel_sh), app=shlex.quote(app_sh)))
     return "exec sway -c %s 2>>%s" % (shlex.quote(conf), shlex.quote(log))
 
 
@@ -267,7 +282,7 @@ def desktop_entries():
     return out
 
 
-def launch(shell, name, cmd):
+def launch(shell, name, cmd, urlbar=None):
     """Run a GUI app. Returns (rc, message-or-None)."""
     ok, how = status()
     if not ok:
@@ -284,7 +299,7 @@ def launch(shell, name, cmd):
         env = "XDG_RUNTIME_DIR=/run/user/%d " % os.getuid()
     split = has_split() and (shell.cfg["gui_layout"] != "full" or not has_cage())
     if split:
-        full = env + split_command(shell.cfg.data, name, cmd, log)
+        full = env + split_command(shell.cfg.data, name, cmd, log, urlbar)
     else:
         full = "%sexec cage -s -- sh -c %s 2>>%s" % (env, shlex.quote(cmd), shlex.quote(log))
     try:

@@ -10,6 +10,12 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.3.2", "Address bar for Web", [
+        "Web now has an address bar across the top: back, forward and reload buttons, the current "
+        "address (with a tick for secure https sites) and the page title.",
+        "Click the address or press Ctrl+G, type an address or search words, and press Enter. Esc goes back to the page.",
+        "Open Web once after updating: it installs two small helpers (xprop and xdotool) the bar needs.",
+    ]),
     ("1.3.1", "A real web browser", [
         "New Web tile on the GUI tab: a full web browser (surf, using the WebKit engine) with "
         "JavaScript, so modern websites work. It opens next to the stats panel.",
