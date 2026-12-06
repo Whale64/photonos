@@ -23,6 +23,50 @@ HEADER = [
 ]
 
 
+CONSOLE_SETUP = "/etc/default/console-setup"
+# (label, FONTFACE, FONTSIZE); None means keep the font and only fix the character set
+FONTS = [
+    ("Terminus 8x16   (standard, most text)", "Terminus", "8x16"),
+    ("Terminus 10x20  (bigger)", "Terminus", "10x20"),
+    ("Terminus 12x24  (big, good on TVs)", "Terminus", "12x24"),
+    ("Terminus 16x32  (huge, far away TVs)", "Terminus", "16x32"),
+    ("Fixed 8x16      (Raspberry Pi OS default look)", "Fixed", "8x16"),
+]
+
+
+def read_console_setup():
+    vals = {}
+    try:
+        with open(CONSOLE_SETUP) as f:
+            for line in f:
+                if "=" in line and not line.lstrip().startswith("#"):
+                    k, v = line.split("=", 1)
+                    vals[k.strip()] = v.strip().strip('"')
+    except OSError:
+        pass
+    return vals
+
+
+def console_font_label():
+    v = read_console_setup()
+    if not v:
+        return "configure..."
+    face, size = v.get("FONTFACE", ""), v.get("FONTSIZE", "")
+    return ("%s %s" % (face, size)).strip() or "default"
+
+
+def font_script(face, size):
+    """Shell script (run with sudo) that sets the font plus the Uni2 character set, which has the block
+    and box symbols PhotonOS draws (the "guess" set often lacks them and shows # instead)."""
+    sets = [("CODESET", "Uni2"), ("FONTFACE", face), ("FONTSIZE", size)]
+    lines = ["f=%s" % CONSOLE_SETUP]
+    for k, v in sets:
+        lines.append('if grep -q "^%s=" "$f"; then sed -i \'s/^%s=.*/%s="%s"/\' "$f"; '
+                     'else echo \'%s="%s"\' >> "$f"; fi' % (k, k, k, v, k, v))
+    lines.append("setupcon --force 2>/dev/null || setupcon")
+    return "; ".join(lines)
+
+
 class GPIO(App):
     name = "GPIO"
     icon = ("::::::", "::::::")
@@ -218,7 +262,7 @@ class Settings(App):
              ("gui_layout", ["split", "full"])),
             ("Update checks", "on" if cfg["auto_update"] else "off", "bool", "auto_update"),
             ("Autostart on tty1", "on" if autostart_enabled() else "off", "auto", None),
-            ("Console font", "configure...", "run", ["dpkg-reconfigure", "console-setup"]),
+            ("Console font", console_font_label(), "call", "font"),
             ("raspi-config", "open...", "run", ["raspi-config"]),
             ("Timezone", time.strftime("%Z"), "run", ["dpkg-reconfigure", "tzdata"]),
             ("Welcome tour", "start...", "call", "tour"),
@@ -241,12 +285,33 @@ class Settings(App):
         "GUI layout": "How GUI apps open: next to a live stats panel (CPU, RAM, GPU...), or full-screen.",
         "Update checks": "Look for a new PhotonOS release on GitHub a few times a day (open Updater to install).",
         "Autostart on tty1": "Open PhotonOS automatically on the Pi's own screen at boot.",
-        "Console font": "Font for the Pi's own HDMI screen only (Terminus recommended). SSH/browser use their own font.",
+        "Console font": "Font for the Pi's own HDMI screen only. Terminus is crisp and has every symbol PhotonOS draws. SSH/browser use their own font.",
         "raspi-config": "The official Raspberry Pi setup tool.",
         "Timezone": "Set your local time zone.",
         "Welcome tour": "Run the first-start setup again.",
         "Reset all settings": "Put every setting back to default. Notes and files are kept.",
     }
+
+    def pick_font(self):
+        if not os.path.exists(CONSOLE_SETUP):
+            self.os.message("Console font", "This system has no console-setup, so the font can't be changed here.")
+            return
+        opts = [f[0] for f in FONTS] + ["Advanced (the full Debian font tool)..."]
+        i = self.os.choose("Console font for the Pi's screen", opts)
+        if i is None:
+            return
+        if i == len(FONTS):
+            self.os.run_external(self.os.sudo(["dpkg-reconfigure", "console-setup"]))
+            return
+        _label, face, size = FONTS[i]
+        rc = self.os.run_external(self.os.sudo(["sh", "-c", font_script(face, size)]), pause=False,
+                                  title="Setting the console font to %s %s" % (face, size))
+        if rc != 0:
+            self.os.toast("Couldn't change the font", "err")
+        elif os.environ.get("TERM") == "linux":
+            self.os.toast("Font set to %s %s" % (face, size), "ok")
+        else:
+            self.os.toast("Saved. It shows on the Pi's own screen after a reboot", "ok")
 
     def click(self, i):
         if self.sel == i:
@@ -294,6 +359,8 @@ class Settings(App):
                 self.os.run_external(self.os.sudo(arg))
             elif arg == "memory":
                 self.os.open_app("RAM & Swap")
+            elif arg == "font":
+                self.pick_font()
             elif arg == "tour":
                 self.os.welcome()
             elif arg == "reset":

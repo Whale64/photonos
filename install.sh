@@ -116,8 +116,23 @@ if ask "Add support for graphical apps (opens them on the Pi's monitor next to a
     c "Graphics support added. Install apps from GUI Setup in PhotonOS."
 fi
 
+# Keep kernel chatter (like "Undervoltage detected") off the Pi's screen: it scrolls PhotonOS's display.
+# Messages still go to the system log (journalctl -k). Remove the file to undo.
+if [[ -d /etc/sysctl.d ]]; then
+    echo "kernel.printk = 3 4 1 3" | $SUDO tee /etc/sysctl.d/99-photonos-quiet-console.conf >/dev/null || true
+    $SUDO sysctl -q -w kernel.printk="3 4 1 3" 2>/dev/null || true
+fi
+
 if [[ -f /etc/default/console-setup ]] && ask "Use the crisp Terminus console font (recommended for the Pi screen)?"; then
-    $SUDO sed -i 's/^FONTFACE=.*/FONTFACE="Terminus"/; s/^FONTSIZE=.*/FONTSIZE="8x16"/' /etc/default/console-setup
+    # Uni2 has the block and box symbols PhotonOS draws (the default "guess" set shows them as #)
+    for kv in CODESET=Uni2 FONTFACE=Terminus FONTSIZE=8x16; do
+        k=${kv%%=*}; v=${kv#*=}
+        if grep -q "^$k=" /etc/default/console-setup; then
+            $SUDO sed -i "s/^$k=.*/$k=\"$v\"/" /etc/default/console-setup
+        else
+            echo "$k=\"$v\"" | $SUDO tee -a /etc/default/console-setup >/dev/null
+        fi
+    done
     $SUDO setupcon 2>/dev/null || true
     c "Console font set to Terminus"
 fi

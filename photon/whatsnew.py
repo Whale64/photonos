@@ -10,6 +10,17 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.3.3", "Pi screen fixes", [
+        "System messages printed on the Pi's screen (like \"Undervoltage detected\" or boot messages) "
+        "no longer wreck the display: PhotonOS repaints itself within a few seconds.",
+        "The installer also keeps kernel messages off the screen (they still go to the system log). "
+        "Run the one-line install again to get this.",
+        "Settings > Console font now offers Terminus in four sizes (8x16 up to 16x32 for TVs) and "
+        "applies it right away, no questions about character sets.",
+        "Symbols like the logo's blocks no longer turn into # on the Pi's screen: the font is set up "
+        "with the full Uni2 character set.",
+        "PhotonOS redraws itself properly after the font or screen size changes, instead of leaving a blank screen.",
+    ]),
     ("1.3.2", "Address bar for Web", [
         "Web now has an address bar across the top: back, forward and reload buttons, the current "
         "address (with a tick for secure https sites) and the page title.",

@@ -3,6 +3,7 @@
 set -e
 SUDO=""; [[ $EUID -ne 0 ]] && SUDO="sudo"
 $SUDO rm -rf /opt/photonos /opt/photonos.new /opt/photonos.old /usr/local/bin/photon
+$SUDO rm -f /etc/sysctl.d/99-photonos-quiet-console.conf
 P="${HOME}/.bash_profile"
 if [[ -f "$P" ]] && grep -q "PhotonOS autostart" "$P"; then
     sed -i '/# >>> PhotonOS autostart >>>/,/# <<< PhotonOS autostart <<</d' "$P"

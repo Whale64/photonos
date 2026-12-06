@@ -371,15 +371,41 @@ class Shell:
             except (KeyboardInterrupt, EOFError):
                 pass
         curses.reset_prog_mode()
-        self.scr.refresh()
         curses.raw()
+        self.repaint()
         self.rescan_programs()  # something may have been installed or removed
-        try:
-            curses.curs_set(0)
-        except curses.error:
-            pass
         self.dirty = True
         return rc
+
+    def check_size(self):
+        """Pick up a terminal size change curses missed (e.g. the console font changed). True if it changed."""
+        try:
+            sz = os.get_terminal_size(sys.__stdout__.fileno())
+        except (OSError, ValueError, AttributeError):
+            return False
+        if (sz.lines, sz.columns) != self.scr.getmaxyx() and sz.lines > 0 and sz.columns > 0:
+            try:
+                curses.resizeterm(sz.lines, sz.columns)
+            except curses.error:
+                return False
+            return True
+        return False
+
+    def repaint(self):
+        """Redraw everything from scratch: after another program used the screen, or the font changed."""
+        self.check_size()
+        try:
+            self.scr.clear()            # clear() makes the next refresh repaint every cell
+            self.draw_frame()
+            self.scr.refresh()
+        except curses.error:
+            pass
+        for v in (1, 0):                # some consoles forget the hidden cursor after a font change
+            try:
+                curses.curs_set(v)
+            except curses.error:
+                pass
+        self.dirty = True
 
     def sudo(self, args):
         return args if os.geteuid() == 0 else ["sudo"] + list(args)
@@ -538,6 +564,16 @@ class Shell:
 
     def draw_frame(self):
         scr = self.scr
+        if os.environ.get("TERM") == "linux" and time.time() - getattr(self, "_full_paint", 0) > 3:
+            # On the Pi's own screen the kernel and boot services print messages (e.g. "Undervoltage
+            # detected") straight onto the console, scrolling it behind curses' back. Repainting every
+            # cell now and then puts the screen right again within a few seconds, without flicker.
+            self._full_paint = time.time()
+            self.check_size()
+            try:
+                scr.redrawwin()
+            except curses.error:
+                pass
         scr.erase()
         del HITS[:]
         H, W = scr.getmaxyx()
@@ -1338,7 +1374,7 @@ class Shell:
             if k is not None and k != curses.KEY_RESIZE:
                 break
         self.last_input = time.time()
-        self.dirty = True
+        self.repaint()                  # also a handy way to fix a garbled screen: Ctrl+L, any key
 
     # ------------------------------------------------------------- main loop
     def handle_global(self, k):
@@ -1388,6 +1424,8 @@ class Shell:
             if sec != last_sec:
                 last_sec = sec
                 self.dirty = True
+                if self.check_size():
+                    self.repaint()
             if self.dirty:
                 self.draw_frame()
                 self.scr.refresh()
@@ -1410,6 +1448,7 @@ class Shell:
 
     def dispatch(self, k):
         if k == curses.KEY_RESIZE:
+            self.repaint()
             return
         if self.handle_global(k):
             return
