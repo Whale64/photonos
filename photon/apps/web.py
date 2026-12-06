@@ -81,7 +81,9 @@ class Web(App):
         except OSError:
             pass
         # -x makes surf print its window id, which the address bar uses to talk to it
-        gui.launch(self.os, "Web", "GDK_BACKEND=x11 surf -x %s > %s" % (shlex.quote(url), shlex.quote(xid_file)),
+        # (gui.launch also turns off WebKit's GPU paths, which draw blank or misplaced areas on the Pi)
+        env = "GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1"
+        gui.launch(self.os, "Web", "%s surf -x %s > %s" % (env, shlex.quote(url), shlex.quote(xid_file)),
                    urlbar=xid_file)
 
 

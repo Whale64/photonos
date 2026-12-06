@@ -10,6 +10,12 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.4.1", "Smoother return from GUI apps, Web fix", [
+        "After closing a GUI app, PhotonOS waits for the Pi to hand the screen back before restoring "
+        "it: theme colours return straight away, the square cursor stays hidden, and the mouse works.",
+        "Web: pages no longer show blank or misplaced areas on the Pi 3 (WebKit's GPU drawing is "
+        "turned off; it doesn't work well with the Pi's graphics driver).",
+    ]),
     ("1.4.0", "A cleaner, calmer look", [
         "Cleaner key bar at the bottom of every screen: keys in your theme's accent colour instead of "
         "bright blocks.",

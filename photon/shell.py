@@ -426,15 +426,27 @@ class Shell:
                 input("Press Enter to return...")
             except (KeyboardInterrupt, EOFError):
                 pass
+        if core.wait_text_mode():            # a GUI app's compositor hands the screen back a bit late
+            time.sleep(0.2)
         curses.reset_prog_mode()
         curses.raw()
-        self.set_mouse()
-        if self.theme.vt:
-            self.apply_look()                # put the theme's colours back
+        self.restore_console()
         self.repaint()
+        self._restore_again = time.time() + 2   # once more, in case anything reset it after us
         self.rescan_programs()  # something may have been installed or removed
         self.dirty = True
         return rc
+
+    def restore_console(self):
+        """Theme colours, hidden cursor and mouse on the Pi's own screen."""
+        self.set_mouse()
+        if self.theme.vt:
+            self.apply_look()
+        core.hide_console_cursor()
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
 
     def check_size(self):
         """Pick up a terminal size change curses missed (e.g. the console font changed). True if it changed."""
@@ -645,7 +657,7 @@ class Shell:
             self.check_size()
             if self.theme.vt:
                 try:
-                    sys.__stdout__.write(core.console_palette(core.THEMES[self.theme.name]))
+                    sys.__stdout__.write(core.console_palette(core.THEMES[self.theme.name]) + "\033[?25l")
                     sys.__stdout__.flush()
                 except (OSError, ValueError, KeyError):
                     pass
@@ -1539,6 +1551,10 @@ class Shell:
                     self.dirty = True
                 if target.interval < 1.0:
                     self.dirty = True
+            if getattr(self, "_restore_again", 0) and time.time() >= self._restore_again:
+                self._restore_again = 0
+                self.restore_console()
+                self.repaint()
             sec = int(time.time())
             if sec != last_sec:
                 last_sec = sec

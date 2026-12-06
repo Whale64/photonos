@@ -294,7 +294,8 @@ def launch(shell, name, cmd, urlbar=None):
         shell.toast("Opening %s..." % name, "ok", 3)
         return 0, None
     log = data_path("gui.log")
-    env = ""
+    # WebKit-based apps draw blank or misplaced areas with their GPU paths on the Pi's driver
+    env = "WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 "
     if not os.environ.get("XDG_RUNTIME_DIR") and os.path.isdir("/run/user/%d" % os.getuid()):
         env = "XDG_RUNTIME_DIR=/run/user/%d " % os.getuid()
     split = has_split() and (shell.cfg["gui_layout"] != "full" or not has_cage())

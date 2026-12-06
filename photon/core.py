@@ -5,7 +5,7 @@ import os
 import sys
 import time
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")
@@ -139,6 +139,40 @@ def console_palette(t):
     slots = [t["bg"], t["err"], t["ok"], t["warn"], t["bar"], t["acc2"], t["acc"], t["fg"],
              t["dim"], t["err"], t["ok"], t["warn"], t["box"], t["acc2"], t["acc"], 231]
     return "".join("\033]P%X%s" % (i, xterm_rgb(c)) for i, c in enumerate(slots))
+
+
+KDGETMODE, KD_TEXT = 0x4B3B, 0
+
+
+def wait_text_mode(timeout=5.0):
+    """After a graphical program, wait until the console is back in text mode (the compositor or
+    seatd may hand it back a moment after the program exits). True if it had to wait."""
+    if not on_vt():
+        return False
+    import fcntl
+    import struct
+    end = time.time() + timeout
+    waited = False
+    while True:
+        try:
+            buf = fcntl.ioctl(sys.__stdout__.fileno(), KDGETMODE, struct.pack("i", 0))
+            if struct.unpack("i", buf)[0] == KD_TEXT:
+                return waited
+        except (OSError, ValueError, AttributeError):
+            return waited
+        if time.time() > end:
+            return True
+        waited = True
+        time.sleep(0.05)
+
+
+def hide_console_cursor():
+    if on_vt():
+        try:
+            sys.__stdout__.write("\033[?25l")
+            sys.__stdout__.flush()
+        except (OSError, ValueError):
+            pass
 
 
 def reset_console_palette():
