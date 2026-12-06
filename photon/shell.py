@@ -163,9 +163,8 @@ class Shell:
         for t in list(self.tasks):
             self.safe(t.on_close)
         curses.endwin()
-        env = dict(os.environ)
-        env["PYTHONPATH"] = root + (":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        os.execvpe(sys.executable, [sys.executable, "-m", "photon", "--no-splash"], env)
+        boot = "import sys; sys.path.insert(0, %r); from photon.shell import start; start()" % root
+        os.execv(sys.executable, [sys.executable, "-c", boot, "--no-splash"])
 
     def set_mouse(self):
         try:

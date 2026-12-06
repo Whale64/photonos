@@ -10,6 +10,13 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.2.1", "Safer updates", [
+        "Updates are now built next to your current version and only switched in once they pass a "
+        "self-test. A failed download or a full SD card can't break PhotonOS any more.",
+        "Old files from previous versions are always cleaned up.",
+        "The photon command always starts the installed copy, even from a folder that has its own "
+        "photon directory (like a git clone).",
+    ]),
     ("1.2.0", "GUI apps, RAM & Swap, What's new", [
         "GUI apps: the new GUI tab lists graphical apps (Thonny, Chromium, VLC...). "
         "They open full-screen on the Pi's monitor and closing one brings you back here.",

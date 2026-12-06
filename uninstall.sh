@@ -2,7 +2,7 @@
 # Removes PhotonOS. Your notes/todos in ~/.local/share/photonos are kept.
 set -e
 SUDO=""; [[ $EUID -ne 0 ]] && SUDO="sudo"
-$SUDO rm -rf /opt/photonos /usr/local/bin/photon
+$SUDO rm -rf /opt/photonos /opt/photonos.new /opt/photonos.old /usr/local/bin/photon
 P="${HOME}/.bash_profile"
 if [[ -f "$P" ]] && grep -q "PhotonOS autostart" "$P"; then
     sed -i '/# >>> PhotonOS autostart >>>/,/# <<< PhotonOS autostart <<</d' "$P"

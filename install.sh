@@ -54,19 +54,29 @@ command -v python3 >/dev/null || { c "Installing python3..."; $SUDO apt-get upda
 python3 -c "import curses" 2>/dev/null || { echo "python3 curses module missing"; exit 1; }
 
 c "Installing PhotonOS to $PREFIX"
-$SUDO rm -rf "$PREFIX"
-$SUDO mkdir -p "$PREFIX"
-$SUDO cp -r "$SRC/photon" "$PREFIX/"
-$SUDO find "$PREFIX" -name '__pycache__' -prune -exec rm -rf {} +
-$SUDO python3 -m compileall -q "$PREFIX/photon" || true
+# Build the new copy next to the old one and only swap once it works, so a failed copy
+# (e.g. a full SD card) never leaves you without a working PhotonOS. Old files are removed.
+STAGE="$PREFIX.new"
+$SUDO rm -rf "$STAGE"
+$SUDO mkdir -p "$STAGE"
+$SUDO cp -r "$SRC/photon" "$STAGE/" || { $SUDO rm -rf "$STAGE"; echo "Copy failed (is the SD card full?). Your old PhotonOS is untouched."; exit 1; }
+$SUDO find "$STAGE" -name '__pycache__' -prune -exec rm -rf {} +
+$SUDO python3 -m compileall -q "$STAGE/photon" || true
+if ! python3 -c "import sys; sys.path.insert(0, '$STAGE'); import photon.shell, photon.apps; assert photon.__file__.startswith('$STAGE')" 2>/dev/null; then
+    $SUDO rm -rf "$STAGE"; echo "The new version failed a self-test. Your old PhotonOS is untouched."; exit 1
+fi
+$SUDO rm -rf "$PREFIX.old"
+[[ -d "$PREFIX" ]] && $SUDO mv "$PREFIX" "$PREFIX.old"
+$SUDO mv "$STAGE" "$PREFIX"
+$SUDO rm -rf "$PREFIX.old"
 
 $SUDO tee "$BIN" >/dev/null <<SH
 #!/bin/sh
-export PYTHONPATH="$PREFIX\${PYTHONPATH:+:\$PYTHONPATH}"
-exec python3 -m photon "\$@"
+# load the installed copy even if the current folder has a "photon" directory in it
+exec python3 -c "import sys; sys.path.insert(0, '$PREFIX'); from photon.shell import start; start()" "\$@"
 SH
 $SUDO chmod 755 "$BIN"
-c "Installed PhotonOS $(PYTHONPATH=$PREFIX python3 -c 'import photon; print(photon.VERSION)') - run 'photon' to start"
+c "Installed PhotonOS $(python3 -c "import sys; sys.path.insert(0, '$PREFIX'); import photon; print(photon.VERSION)") - run 'photon' to start"
 if [[ $UPDATE == 1 ]]; then
     c "Update complete. Your settings and data were kept."
     exit 0
