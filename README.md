@@ -72,7 +72,7 @@ or run it without installing: `python3 -m photon` from the folder.
   can't open over SSH or the Raspberry Pi Connect remote shell.
 - **Risky actions ask first** (delete, kill, reboot, shut down), and a crashing app never takes the desktop down.
 
-## 80 apps
+## 81 apps
 
 Plus every terminal program you have installed (on the **Installed** tab) and every graphical app (on the **GUI** tab).
 
@@ -168,10 +168,11 @@ Plus every terminal program you have installed (on the **Installed** tab) and ev
 
 - **GUI Setup**: adds graphics support and installs light graphical apps (Thonny, Mousepad, mpv, Chromium...)
 
-### Settings (3)
+### Settings (4)
 
 - **Settings**: themes, clock, screensaver, autostart and more
 - **About**: photonOS and system summary
+- **RAM & Swap**: RAM, zram and swap at a glance; turn on zram with one key, set swappiness and the swap file size
 - **Updater**: check GitHub for a new PhotonOS release and install it
 
 Under **Settings** you'll find 8 themes (Photon, Synthwave, Amber, Matrix, Glacier, Crimson, Forest, Mono) with a live

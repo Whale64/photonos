@@ -213,6 +213,7 @@ class Settings(App):
             ("Boot splash", "on" if cfg["splash"] else "off", "bool", "splash"),
             ("Home sidebar", "on" if cfg["show_sidebar"] else "off", "bool", "show_sidebar"),
             ("Mouse", "on" if cfg["mouse"] else "off", "bool", "mouse"),
+            ("RAM & swap", "open...", "call", "memory"),
             ("Update checks", "on" if cfg["auto_update"] else "off", "bool", "auto_update"),
             ("Autostart on tty1", "on" if autostart_enabled() else "off", "auto", None),
             ("Console font", "configure...", "run", ["dpkg-reconfigure", "console-setup"]),
@@ -234,6 +235,7 @@ class Settings(App):
         "Boot splash": "The short PhotonOS logo animation at start-up.",
         "Home sidebar": "System stats panel on the right of Home (wide screens).",
         "Mouse": "Click and scroll. Turn off to select text with the mouse over SSH.",
+        "RAM & swap": "See RAM, zram and swap use. Turn on zram to make the Pi 3's 1 GB go further.",
         "Update checks": "Look for a new PhotonOS release on GitHub a few times a day (open Updater to install).",
         "Autostart on tty1": "Open PhotonOS automatically on the Pi's own screen at boot.",
         "Console font": "Font for the Pi's own HDMI screen only (Terminus recommended). SSH/browser use their own font.",
@@ -287,6 +289,8 @@ class Settings(App):
                     self.cfg[arg] = v
             elif kind == "run":
                 self.os.run_external(self.os.sudo(arg))
+            elif arg == "memory":
+                self.os.open_app("RAM & Swap")
             elif arg == "tour":
                 self.os.welcome()
             elif arg == "reset":
