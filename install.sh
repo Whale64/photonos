@@ -98,6 +98,14 @@ if ask "Install optional extras (music player, traceroute, mouse support on the 
     $SUDO apt-get install -y mpg123 traceroute gpm || true
 fi
 
+if ask "Add support for graphical apps (opens them full-screen on the Pi's monitor, ~60 MB)?"; then
+    $SUDO apt-get install -y cage xwayland || true
+    for g in video render input; do
+        getent group "$g" >/dev/null && $SUDO usermod -aG "$g" "$TARGET_USER" 2>/dev/null || true
+    done
+    c "Graphics support added. Install apps from GUI Setup in PhotonOS."
+fi
+
 if [[ -f /etc/default/console-setup ]] && ask "Use the crisp Terminus console font (recommended for the Pi screen)?"; then
     $SUDO sed -i 's/^FONTFACE=.*/FONTFACE="Terminus"/; s/^FONTSIZE=.*/FONTSIZE="8x16"/' /etc/default/console-setup
     $SUDO setupcon 2>/dev/null || true

@@ -14,7 +14,7 @@ from .core import (GL, HITS, KEY_ESC, LOGO, Canvas, Config, LineEdit, ListView, 
                    ctrl, data_path, draw_big, fmt_bytes, fmt_dur, is_back, is_char, is_enter)
 from .sysinfo import SysInfo
 
-CATS = ["Favorites", "All", "System", "Network", "Tools", "Fun", "Installed", "Settings"]
+CATS = ["Favorites", "All", "System", "Network", "Tools", "Fun", "Installed", "GUI", "Settings"]
 
 TIPS = [
     "Press / or Ctrl+P to search everything.",
@@ -80,12 +80,16 @@ class Shell:
     def rescan_programs(self, wait=False):
         """Find installed terminal programs (in the background unless wait=True)."""
         def work():
-            from . import programs
+            from . import programs, gui
             if not self._scan_lock.acquire(blocking=wait):
                 return []
             try:
                 before = {a.name for a in self.programs}
                 progs = programs.scan(self.cfg.data, [a.name for a in self.base_registry])
+                try:
+                    progs += gui.scan(self.cfg.data, [a.name for a in self.base_registry + progs])
+                except Exception as e:
+                    self.report(e, "GUI app scan")
                 self.programs = progs
                 self.registry = self.base_registry + progs
                 self.dirty = True
@@ -580,14 +584,15 @@ class Shell:
             y = 2
         # category tabs
         x = 2
+        roomy = sum(len(n) + 3 for n in CATS) <= main.w - 4
         for i, name in enumerate(CATS):
-            label = " %s " % name
+            label = " %s " % name if roomy else name
             if i == self.cat:
                 main.put(y, x, label, A("sel"))
             else:
                 main.put(y, x, label, A("dim"))
             main.hit(y, x, 1, len(label), ("cat", i))
-            x += len(label) + 1
+            x += len(label) + (1 if roomy else 2)
         main.hline(y + 1, 2, main.w - 4, A("box"))
         apps = self.apps_in(self.cat)
         self.hsel = max(0, min(self.hsel, len(apps) - 1))
@@ -597,7 +602,11 @@ class Shell:
         running = {type(t) for t in self.tasks}
         tw, th = (18, 6) if (gh >= 12 and gw >= 40) else (14, 5)
         if not apps:
-            if CATS[self.cat] == "Installed":
+            if CATS[self.cat] == "GUI":
+                main.center(gy + 2, "No graphical apps yet.", A("hi"))
+                main.center(gy + 4, "Open GUI Setup (search for it with /) to add graphics support", A("dim"))
+                main.center(gy + 5, "and install apps like Thonny, Mousepad or Chromium.", A("dim"))
+            elif CATS[self.cat] == "Installed":
                 main.center(gy + 2, "No terminal programs found yet.", A("hi"))
                 main.center(gy + 4, "Install some with the Packages app (try the Recommended list),", A("dim"))
                 main.center(gy + 5, "or press + to add any command as a Home app.", A("dim"))
@@ -767,7 +776,7 @@ class Shell:
             self.help()
         elif k == "/":
             self.palette()
-        elif is_char(k) and k in "12345678":
+        elif is_char(k) and k in "123456789":
             self.cat = int(k) - 1
             self.hsel = self.htop = 0
         elif k == "*":
@@ -1093,7 +1102,7 @@ class Shell:
                 "HOME SCREEN",
                 "  Arrow keys     move between apps",
                 "  Enter          open the selected app",
-                "  Tab / 1-8      switch category (Favorites, All, ...)",
+                "  Tab / 1-9      switch category (Favorites, All, ...)",
                 "  *              pin / unpin the app in Favorites",
                 "  +              add any command as a Home app",
                 "  -              remove an Installed program from Home",

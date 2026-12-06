@@ -27,6 +27,7 @@ That's it. The installer downloads PhotonOS, adds a `photon` command, and asks i
 - start PhotonOS automatically on the Pi's screen (tty1). This never happens over SSH.
 - turn on console auto-login, so the Pi boots straight into PhotonOS
 - install extras (`mpg123` for Music, `traceroute` for Net Tools, `gpm` for the mouse on the Pi's screen)
+- add support for graphical apps (cage and Xwayland)
 - switch the console to the crisp Terminus font
 
 Then type `photon` to start it. Other options: `photon --app Monitor`, `photon --no-splash`, `photon --list`.
@@ -64,11 +65,16 @@ or run it without installing: `python3 -m photon` from the folder.
 - **Your programs show up on Home**: the **Installed** tab lists terminal programs that are on your Pi (htop, vim,
   mc, ranger, cmus, nethack and about 40 more). Anything you install from the Packages app gets its own tile right
   away. Press `+` to add any command as a tile, or `-` to remove one.
+- **Graphical apps too, without a desktop**: the **GUI** tab lists graphical apps like Thonny, Chromium or VLC.
+  Opening one shows it full-screen on the Pi's monitor using [cage](https://github.com/cage-kiosk/cage), and closing it
+  brings you straight back to PhotonOS. Nothing graphical runs (or uses memory) the rest of the time. Open **GUI Setup**
+  to add graphics support (one key, about 60 MB) and pick apps. GUI apps need a monitor plugged into the Pi, so they
+  can't open over SSH or the Raspberry Pi Connect remote shell.
 - **Risky actions ask first** (delete, kill, reboot, shut down), and a crashing app never takes the desktop down.
 
-## 79 apps
+## 80 apps
 
-Plus every terminal program you have installed, on the **Installed** tab.
+Plus every terminal program you have installed (on the **Installed** tab) and every graphical app (on the **GUI** tab).
 
 ### System (17)
 
@@ -158,6 +164,10 @@ Plus every terminal program you have installed, on the **Installed** tab.
 - **Fire**: demoscene fire effect (also a screensaver)
 - **Aquarium**: relaxing ASCII fish tank (screensaver style)
 
+### GUI (1)
+
+- **GUI Setup**: adds graphics support and installs light graphical apps (Thonny, Mousepad, mpv, Chromium...)
+
 ### Settings (3)
 
 - **Settings**: themes, clock, screensaver, autostart and more
@@ -178,7 +188,7 @@ font, raspi-config and the timezone. **About** shows a neofetch-style system sum
 | `Ctrl+Q` / `F10` | Close the current app (on Home: exit PhotonOS) |
 | `Ctrl+L` | Lock screen |
 | `F1` | Help |
-| Home: arrows / `hjkl`, `Tab`, `1`–`8` | Move between tiles, switch categories |
+| Home: arrows / `hjkl`, `Tab`, `1`–`9` | Move between tiles, switch categories |
 | Home: `*` | Pin / unpin the app in Favorites |
 | Home: `+` / `-` | Add a program as a tile / remove one from the Installed tab |
 | Home: start typing | Quick-launch search |

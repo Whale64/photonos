@@ -23,7 +23,7 @@ REGISTRY = [
     settings.Settings, settings.About,
 ]
 
-PACKS = ["more_system", "more_net", "more_tools", "more_fun", "updater"]
+PACKS = ["more_system", "more_net", "more_tools", "more_fun", "gui_setup", "updater"]
 PACK_ERRORS = {}
 
 for _name in PACKS:
@@ -37,5 +37,5 @@ for _name in PACKS:
         PACK_ERRORS[_name] = repr(_e)
 
 # keep categories grouped on the "All" tab
-_ORDER = ["System", "Network", "Tools", "Fun", "Settings"]
+_ORDER = ["System", "Network", "Tools", "Fun", "GUI", "Settings"]
 REGISTRY.sort(key=lambda a: _ORDER.index(a.cat) if a.cat in _ORDER else len(_ORDER))
