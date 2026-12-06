@@ -262,7 +262,7 @@ class Updater(App):
         elif not self.releases:
             msg, role = "No releases have been published yet. Press m to get the latest code.", "dim"
         elif is_newer(lat["tag"], cur):
-            msg, role = "%s Update available: %s (%s). Press Enter to install." % (GL.star, lat["tag"], lat["date"]), "ok"
+            msg, role = "%s Update available: %s%s. Press Enter to install." % (GL.star, lat["tag"], (" (%s)" % lat["date"]) if lat["date"] else ""), "ok"
         else:
             msg, role = "%s You're up to date." % GL.check, "ok"
         p.put(7, 1, msg[: p.w - 2], A(role))
