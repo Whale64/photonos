@@ -52,7 +52,7 @@ class GuiSetup(App):
         self.loading = True
 
         def work():
-            self.have = installed_packages(["cage", "xwayland"] + [p[0] for p in SUGGESTED])
+            self.have = installed_packages(["cage", "sway", "foot", "xwayland"] + [p[0] for p in SUGGESTED])
             self.loading = False
             self._new = True
         bg(work)
@@ -87,9 +87,9 @@ class GuiSetup(App):
             return False
 
     def install_support(self):
-        if not self.os.confirm("Install graphics support (cage + Xwayland, about 60 MB)?"):
+        if not self.os.confirm("Install graphics support (sway, foot, cage and Xwayland, about 80 MB)?"):
             return
-        rc = self.os.run_external(self.os.sudo(["apt-get", "install", "-y", "cage", "xwayland"]))
+        rc = self.os.run_external(self.os.sudo(["apt-get", "install", "-y", "sway", "foot", "xwayland", "cage", "fonts-dejavu-core"]))
         ok, missing = self.groups_ok()
         if rc == 0 and missing:
             user = pwd.getpwuid(os.getuid()).pw_name
@@ -115,8 +115,8 @@ class GuiSetup(App):
             else:
                 if heavy and not self.os.confirm("%s is heavy for a Pi 3 (1 GB RAM). Install anyway?" % name):
                     return True
-                if not gui.has_cage() and self.os.confirm("Also install graphics support (needed to open it)?"):
-                    self.os.run_external(self.os.sudo(["apt-get", "install", "-y", "cage", "xwayland"]))
+                if not (gui.has_cage() or gui.has_split()) and self.os.confirm("Also install graphics support (needed to open it)?"):
+                    self.os.run_external(self.os.sudo(["apt-get", "install", "-y", "sway", "foot", "xwayland", "cage", "fonts-dejavu-core"]))
                 rc = self.os.run_external(self.os.sudo(["apt-get", "install", "-y", pkg]))
                 if rc == 0:
                     self.os.rescan_programs(wait=True)
@@ -135,11 +135,14 @@ class GuiSetup(App):
         p = self.panel(c, 0, 0, 9, c.w, "Graphical apps", True)
         kind = gui.remote_kind()
         local = kind is None
-        cage = "cage" in self.have or gui.has_cage()
+        cage = gui.has_cage() or gui.has_split()
+        split = gui.has_split()
         xw = "xwayland" in self.have or gui.has_xwayland()
         gok, missing = self.groups_ok()
         checks = [
-            (cage, "Graphics support (cage)", "installed" if cage else "press g to install"),
+            (cage, "Graphics support", "installed" if cage else "press g to install"),
+            (split, "Stats panel layout (sway)", ("on" if self.cfg["gui_layout"] != "full" else "off (Settings > GUI layout)")
+             if split else "press g to install"),
             (xw, "Xwayland, for older X11 apps", "installed" if xw else "press g to install"),
             (gok, "Permission to use the screen", "ok" if gok else "needs groups: " + ", ".join(missing)),
             (local, "Where you are", {"ssh": "SSH (GUI apps won't open)",
@@ -158,7 +161,9 @@ class GuiSetup(App):
         else:
             msg = "Ready! Open apps from the GUI tab on Home. Close the app to come back here."
         p.put(5, 1, msg[: p.w - 2], A("acc"))
-        p.put(6, 1, "Apps run one at a time, full-screen, with mouse and keyboard."[: p.w - 2], A("dim"))
+        how = ("next to a live stats panel. Ctrl+Alt+Q or Close app returns here."
+               if split and self.cfg["gui_layout"] != "full" else "full-screen. Close the app to return here.")
+        p.put(6, 1, ("Apps open one at a time, " + how)[: p.w - 2], A("dim"))
         label = " Install graphics support " if not cage else " Reinstall graphics "
         bx = p.w - len(label) - 1
         if bx > len(msg) + 3:

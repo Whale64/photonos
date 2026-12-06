@@ -27,7 +27,7 @@ That's it. The installer downloads PhotonOS, adds a `photon` command, and asks i
 - start PhotonOS automatically on the Pi's screen (tty1). This never happens over SSH.
 - turn on console auto-login, so the Pi boots straight into PhotonOS
 - install extras (`mpg123` for Music, `traceroute` for Net Tools, `gpm` for the mouse on the Pi's screen)
-- add support for graphical apps (cage and Xwayland)
+- add support for graphical apps (sway, foot, cage and Xwayland)
 - switch the console to the crisp Terminus font
 
 Then type `photon` to start it. Other options: `photon --app Monitor`, `photon --no-splash`, `photon --list`.
@@ -66,9 +66,11 @@ or run it without installing: `python3 -m photon` from the folder.
   mc, ranger, cmus, nethack and about 40 more). Anything you install from the Packages app gets its own tile right
   away. Press `+` to add any command as a tile, or `-` to remove one.
 - **Graphical apps too, without a desktop**: the **GUI** tab lists graphical apps like Thonny, Chromium or VLC.
-  Opening one shows it full-screen on the Pi's monitor using [cage](https://github.com/cage-kiosk/cage), and closing it
-  brings you straight back to PhotonOS. Nothing graphical runs (or uses memory) the rest of the time. Open **GUI Setup**
-  to add graphics support (one key, about 60 MB) and pick apps. GUI apps need a monitor plugged into the Pi, so they
+  Opening one shows it on the Pi's monitor next to a live **stats panel** (CPU, temperature, RAM, zram, swap, GPU,
+  network, busiest programs), using the light [sway](https://swaywm.org) compositor. Click **Close app** or press
+  `Ctrl+Alt+Q` to come straight back to PhotonOS. Nothing graphical runs (or uses memory) the rest of the time.
+  Prefer full-screen? Settings → GUI layout switches to [cage](https://github.com/cage-kiosk/cage). Open **GUI Setup**
+  to add graphics support (one key, about 80 MB) and pick apps. GUI apps need a monitor plugged into the Pi, so they
   can't open over SSH or the Raspberry Pi Connect remote shell.
 - **Risky actions ask first** (delete, kill, reboot, shut down), and a crashing app never takes the desktop down.
 

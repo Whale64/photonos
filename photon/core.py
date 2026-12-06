@@ -4,7 +4,7 @@ import json
 import os
 import time
 
-VERSION = "1.2.2"
+VERSION = "1.3.0"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")
@@ -28,6 +28,7 @@ DEFAULT_CONFIG = {
     "hidden_programs": [],
     "welcomed": False,
     "last_version": "",
+    "gui_layout": "split",
     "favorites": ["Monitor", "Files", "Wi-Fi", "Weather", "Editor", "Terminal", "Pi Info",
                   "Packages", "Calculator", "Snake", "Settings", "Power"],
 }

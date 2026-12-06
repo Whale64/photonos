@@ -10,6 +10,15 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.3.0", "Stats panel next to GUI apps", [
+        "GUI apps now open next to a live stats panel on the left (about 17% of the screen): CPU with "
+        "a history graph and each core, temperature, RAM, zram and swap, GPU clock and memory, "
+        "power warnings, network, SD card and the busiest programs.",
+        "Click Close app in the panel, or press Ctrl+Alt+Q, to go back to PhotonOS.",
+        "Prefer the old full-screen look? Settings > GUI layout.",
+        "Your keyboard layout is used inside GUI apps too.",
+        "Already set up graphics? Open GUI Setup and press g once to add the panel (sway + foot).",
+    ]),
     ("1.2.2", "GUI apps never open remotely", [
         "GUI apps are blocked over SSH (even with X forwarding) and in the Raspberry Pi Connect "
         "remote shell, with a clear message saying why.",

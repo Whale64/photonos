@@ -25,6 +25,104 @@ def has_cage():
     return bool(shutil.which("cage"))
 
 
+def has_split():
+    """sway + foot: needed for the split layout (stats panel on the left, app on the right)."""
+    return bool(shutil.which("sway") and shutil.which("foot"))
+
+
+def screen_size():
+    """(width, height) of the connected monitor, from the kernel's display info."""
+    env = os.environ.get("PHOTON_GUI_RES", "")
+    m = re.match(r"(\d+)x(\d+)", env)
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    try:
+        for d in sorted(os.listdir("/sys/class/drm")):
+            base = os.path.join("/sys/class/drm", d)
+            try:
+                with open(os.path.join(base, "status")) as f:
+                    if f.read().strip() != "connected":
+                        continue
+                with open(os.path.join(base, "modes")) as f:
+                    m = re.match(r"(\d+)x(\d+)", f.readline())
+                if m:
+                    return int(m.group(1)), int(m.group(2))
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return 1920, 1080
+
+
+def _xterm_hex(n):
+    base16 = ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0",
+              "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"]
+    if n < 16:
+        return base16[n]
+    if n < 232:
+        n -= 16
+        lv = [0, 95, 135, 175, 215, 255]
+        return "%02x%02x%02x" % (lv[n // 36], lv[(n // 6) % 6], lv[n % 6])
+    g = 8 + (n - 232) * 10
+    return "%02x%02x%02x" % (g, g, g)
+
+
+def _keyboard_layout():
+    layout = variant = ""
+    try:
+        with open("/etc/default/keyboard") as f:
+            for line in f:
+                k, _, v = line.strip().partition("=")
+                if k == "XKBLAYOUT":
+                    layout = v.strip('"')
+                elif k == "XKBVARIANT":
+                    variant = v.strip('"')
+    except OSError:
+        pass
+    return layout, variant
+
+
+PANEL_SHARE = 0.17   # the stats panel takes ~17% of the screen width, the app gets the rest
+
+
+def split_command(cfg, name, cmd, log):
+    """Write a sway config + scripts for 'stats panel on the left, app on the right'; return the shell command."""
+    from . import core
+    w, h = screen_size()
+    pw = max(180, int(w * PANEL_SHARE))
+    font_px = max(10, min(22, int(pw / 26 / 0.6)))     # about 26 columns of text in the panel
+    bg = _xterm_hex(core.THEMES.get(cfg.get("theme"), core.THEMES["Photon"])["bg"])
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    app_sh, panel_sh, conf = data_path("gui-app.sh"), data_path("gui-panel.sh"), data_path("gui-sway.conf")
+    with open(app_sh, "w") as f:
+        f.write("#!/bin/sh\n%s\nswaymsg exit\n" % cmd)
+    boot = "import sys; sys.path.insert(0, %r); from photon.guipanel import main; main(sys.argv[1])" % root
+    with open(panel_sh, "w") as f:
+        f.write("#!/bin/sh\nexec foot --app-id=photon-panel --font=%s -o pad=0x0 python3 -c %s %s\n" % (
+            shlex.quote("monospace:pixelsize=%d" % font_px), shlex.quote(boot), shlex.quote(name)))
+    layout, variant = _keyboard_layout()
+    kb = ""
+    if layout:
+        kb = "input type:keyboard xkb_layout %s\n" % layout + (
+            "input type:keyboard xkb_variant %s\n" % variant if variant else "")
+    with open(conf, "w") as f:
+        f.write("""# written by PhotonOS each time a GUI app opens
+xwayland enable
+default_border none
+default_floating_border none
+focus_follows_mouse no
+output * bg #{bg} solid_color
+gaps left {pw}
+{kb}no_focus [app_id="photon-panel"]
+for_window [app_id="photon-panel"] floating enable, sticky enable, resize set width {pw} px height {h} px, move absolute position 0 0
+bindsym Ctrl+Mod1+q exec swaymsg exit
+bindsym Ctrl+Mod1+BackSpace exec swaymsg exit
+exec sh {panel}
+exec sh {app}
+""".format(bg=bg, pw=pw, h=h, kb=kb, panel=shlex.quote(panel_sh), app=shlex.quote(app_sh)))
+    return "exec sway -c %s 2>>%s" % (shlex.quote(conf), shlex.quote(log))
+
+
 def has_xwayland():
     return bool(shutil.which("Xwayland"))
 
@@ -97,9 +195,9 @@ def status():
         return False, REMOTE_MSG[kind]
     if in_desktop():
         return True, "desktop"
-    if not has_cage():
+    if not (has_cage() or has_split()):
         return False, "Graphics support isn't installed yet. Open GUI Setup to add it (one step)."
-    return True, "cage"
+    return True, "compositor"
 
 
 def wrap(text, width=60):
@@ -184,13 +282,17 @@ def launch(shell, name, cmd):
     env = ""
     if not os.environ.get("XDG_RUNTIME_DIR") and os.path.isdir("/run/user/%d" % os.getuid()):
         env = "XDG_RUNTIME_DIR=/run/user/%d " % os.getuid()
-    full = "%sexec cage -s -- sh -c %s 2>>%s" % (env, shlex.quote(cmd), shlex.quote(log))
+    split = has_split() and (shell.cfg["gui_layout"] != "full" or not has_cage())
+    if split:
+        full = env + split_command(shell.cfg.data, name, cmd, log)
+    else:
+        full = "%sexec cage -s -- sh -c %s 2>>%s" % (env, shlex.quote(cmd), shlex.quote(log))
     try:
         with open(log, "a") as fh:
             fh.write("\n--- %s: %s\n" % (name, cmd))
     except OSError:
         pass
-    rc = shell.run_external(full, pause=False, shell=True, title="Opening %s (close it to come back)" % name)
+    rc = shell.run_external(full, pause=False, shell=True, title="Opening %s (close it or press Ctrl+Alt+Q to come back)" % name)
     try:
         shell.scr.clear()        # the screen was in graphics mode: repaint everything
     except Exception:
