@@ -18,7 +18,7 @@ DESKTOP_DIRS = ["/usr/share/applications", "/usr/local/share/applications",
 SKIP_EXEC = {"lxterminal", "xterm", "uxterm", "x-terminal-emulator", "lxsession-logout", "lxpanelctl",
              "pcmanfm-qt", "xdg-open", "lxappearance", "obconf", "openbox", "wayfire", "labwc",
              "squeekboard", "wf-panel-pi", "nm-connection-editor", "debian-uxterm", "rp-prefapps"}
-SKIP_CATEGORIES = {"TerminalEmulator", "Screensaver"}
+SKIP_CATEGORIES = {"TerminalEmulator", "Screensaver", "DesktopSettings", "X-XFCE-SettingsDialog"}
 
 
 def has_cage():
@@ -29,15 +29,44 @@ def has_xwayland():
     return bool(shutil.which("Xwayland"))
 
 
+def _ancestors(limit=40):
+    """Names of the processes above this one (parent, grandparent, ...)."""
+    names, pid = [], os.getpid()
+    for _ in range(limit):
+        try:
+            with open("/proc/%d/stat" % pid) as f:
+                st = f.read()
+            ppid = int(st[st.rindex(")") + 2:].split()[1])
+            with open("/proc/%d/comm" % ppid) as f:
+                names.append(f.read().strip())
+        except (OSError, ValueError, IndexError):
+            break
+        if ppid <= 1:
+            break
+        pid = ppid
+    return names
+
+
+def remote_kind():
+    """'ssh', 'pi-connect', 'remote' (some other pseudo-terminal) or None on the Pi's own screen."""
+    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_CLIENT") or os.environ.get("SSH_TTY"):
+        return "ssh"
+    anc = _ancestors()
+    if any(n.startswith("rpi-connect") for n in anc):
+        return "pi-connect"
+    if any(n in ("sshd", "dropbear") or n.startswith("sshd") for n in anc):
+        return "ssh"
+    if on_local_screen_tty() or in_desktop():
+        return None          # the Pi's console, or a terminal window in a desktop on the Pi itself
+    return "remote"
+
+
 def in_desktop():
-    """Already inside a graphical session (e.g. PhotonOS in a desktop terminal window)."""
+    """Inside a graphical session on the Pi (e.g. PhotonOS in a desktop terminal window)."""
     return bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
 
 
-def on_local_screen():
-    """True on the Pi's own console (tty1..tty12), false over SSH, Raspberry Pi Connect, etc."""
-    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
-        return False
+def on_local_screen_tty():
     for fd in (0, 1, 2):
         try:
             return bool(re.match(r"/dev/tty\d+$", os.ttyname(fd)))
@@ -46,13 +75,28 @@ def on_local_screen():
     return False
 
 
+def on_local_screen():
+    """True on the Pi's own console (tty1..tty12), false over SSH, Raspberry Pi Connect, etc."""
+    return remote_kind() is None and on_local_screen_tty()
+
+
+REMOTE_MSG = {
+    "ssh": "You're connected over SSH. GUI apps only open on a monitor plugged into the Pi, "
+           "so this won't open here. Use the Pi's own screen and keyboard to open it.",
+    "pi-connect": "You're using the Raspberry Pi Connect remote shell, which can only show text. "
+                  "GUI apps only open on a monitor plugged into the Pi. Use the Pi's own screen to open it.",
+    "remote": "This terminal isn't the Pi's own screen, so GUI apps can't open here. "
+              "Use a monitor and keyboard plugged into the Pi.",
+}
+
+
 def status():
-    """(ok, reason) for whether a GUI app can be shown right now."""
+    """(ok, reason) for whether a GUI app can be shown right now. Remote sessions never open GUI apps."""
+    kind = remote_kind()
+    if kind:
+        return False, REMOTE_MSG[kind]
     if in_desktop():
         return True, "desktop"
-    if not on_local_screen():
-        return False, ("GUI apps show on a monitor plugged into the Pi. You're connected remotely "
-                       "(SSH or Raspberry Pi Connect), so open it from the Pi's own screen.")
     if not has_cage():
         return False, "Graphics support isn't installed yet. Open GUI Setup to add it (one step)."
     return True, "cage"

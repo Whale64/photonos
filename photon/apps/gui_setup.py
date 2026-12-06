@@ -133,7 +133,8 @@ class GuiSetup(App):
         A = self.A
         ok_mark, bad_mark = GL.check, "x"
         p = self.panel(c, 0, 0, 9, c.w, "Graphical apps", True)
-        local = gui.on_local_screen() or gui.in_desktop()
+        kind = gui.remote_kind()
+        local = kind is None
         cage = "cage" in self.have or gui.has_cage()
         xw = "xwayland" in self.have or gui.has_xwayland()
         gok, missing = self.groups_ok()
@@ -141,8 +142,10 @@ class GuiSetup(App):
             (cage, "Graphics support (cage)", "installed" if cage else "press g to install"),
             (xw, "Xwayland, for older X11 apps", "installed" if xw else "press g to install"),
             (gok, "Permission to use the screen", "ok" if gok else "needs groups: " + ", ".join(missing)),
-            (local, "Where you are", "the Pi's own screen" if gui.on_local_screen() else
-             "inside a desktop" if gui.in_desktop() else "remote (SSH / Pi Connect)"),
+            (local, "Where you are", {"ssh": "SSH (GUI apps won't open)",
+                                      "pi-connect": "Pi Connect remote shell (GUI apps won't open)",
+                                      "remote": "not the Pi's screen (GUI apps won't open)"}.get(
+                kind, "inside a desktop" if gui.in_desktop() else "the Pi's own screen")),
         ]
         for i, (good, label, detail) in enumerate(checks):
             p.put(i, 1, ok_mark if good else bad_mark, A("ok") if good else A("warn"))

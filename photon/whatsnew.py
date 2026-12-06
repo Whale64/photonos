@@ -10,6 +10,12 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.2.2", "GUI apps never open remotely", [
+        "GUI apps are blocked over SSH (even with X forwarding) and in the Raspberry Pi Connect "
+        "remote shell, with a clear message saying why.",
+        "The GUI tab shows a warning when you're connected remotely, and GUI Setup says how you're connected.",
+        "Settings-only entries (like \"Text Editor Settings\") no longer clutter the GUI tab.",
+    ]),
     ("1.2.1", "Safer updates", [
         "Updates are now built next to your current version and only switched in once they pass a "
         "self-test. A failed download or a full SD card can't break PhotonOS any more.",

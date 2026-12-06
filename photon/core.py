@@ -4,7 +4,7 @@ import json
 import os
 import time
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")

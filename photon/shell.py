@@ -75,6 +75,11 @@ class Shell:
         self.set_mouse()
         self.rescan_programs()
         self.auto_update_check()
+        try:
+            from . import gui
+            self.gui_remote = gui.remote_kind()
+        except Exception:
+            self.gui_remote = None
 
     # ------------------------------------------------------------- installed programs
     def rescan_programs(self, wait=False):
@@ -596,6 +601,10 @@ class Shell:
         apps = self.apps_in(self.cat)
         self.hsel = max(0, min(self.hsel, len(apps) - 1))
         gy = y + 3
+        if CATS[self.cat] == "GUI" and self.gui_remote:
+            where = {"ssh": "over SSH", "pi-connect": "in the Pi Connect remote shell"}.get(self.gui_remote, "remotely")
+            main.put(y + 2, 2, ("! You're connected %s: GUI apps only open on the Pi's own monitor."
+                                % where)[: main.w - 4], A("warn"))
         gh = main.h - gy - 2
         gw = main.w - 4
         running = {type(t) for t in self.tasks}
