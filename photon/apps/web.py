@@ -53,7 +53,7 @@ class Web(App):
         if not (shutil.which("surf") and shutil.which("xprop") and shutil.which("xdotool")):
             if not self.os.confirm("Web needs the surf browser (about 5 MB plus WebKit). Install it?"):
                 return
-            if self.os.run_external(self.os.sudo(["apt-get", "install", "-y"] + BROWSER_PACKAGES)) != 0 \
+            if self.os.apt_install(BROWSER_PACKAGES) != 0 \
                     or not shutil.which("surf"):
                 self.os.toast("Couldn't install surf", "err", 4)
                 return

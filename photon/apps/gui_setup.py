@@ -89,7 +89,7 @@ class GuiSetup(App):
     def install_support(self):
         if not self.os.confirm("Install graphics support and the Web browser (sway, foot, surf, about 120 MB)?"):
             return
-        rc = self.os.run_external(self.os.sudo(["apt-get", "install", "-y", "sway", "foot", "xwayland", "cage", "fonts-dejavu-core", "surf", "x11-utils", "xdotool"]))
+        rc = self.os.apt_install(["sway", "foot", "xwayland", "cage", "fonts-dejavu-core", "surf", "x11-utils", "xdotool"])
         ok, missing = self.groups_ok()
         if rc == 0 and missing:
             user = pwd.getpwuid(os.getuid()).pw_name
@@ -116,8 +116,8 @@ class GuiSetup(App):
                 if heavy and not self.os.confirm("%s is heavy for a Pi 3 (1 GB RAM). Install anyway?" % name):
                     return True
                 if not (gui.has_cage() or gui.has_split()) and self.os.confirm("Also install graphics support (needed to open it)?"):
-                    self.os.run_external(self.os.sudo(["apt-get", "install", "-y", "sway", "foot", "xwayland", "cage", "fonts-dejavu-core", "surf", "x11-utils", "xdotool"]))
-                rc = self.os.run_external(self.os.sudo(["apt-get", "install", "-y", pkg]))
+                    self.os.apt_install(["sway", "foot", "xwayland", "cage", "fonts-dejavu-core", "surf", "x11-utils", "xdotool"])
+                rc = self.os.apt_install([pkg])
                 if rc == 0:
                     self.os.rescan_programs(wait=True)
                     self.os.toast("%s is on the GUI tab" % name, "ok", 5)

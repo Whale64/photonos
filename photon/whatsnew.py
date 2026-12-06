@@ -20,6 +20,10 @@ RELEASES = [
         "Symbols like the logo's blocks no longer turn into # on the Pi's screen: the font is set up "
         "with the full Uni2 character set.",
         "PhotonOS redraws itself properly after the font or screen size changes, instead of leaving a blank screen.",
+        "Installing apps no longer fails with \"404 Not Found\" when the Pi's package lists are out of date: "
+        "PhotonOS refreshes them and tries again by itself (GUI Setup, Web, Packages, Remote Access).",
+        "Tip: using Raspberry Pi Connect or SSH? Try the Glacier theme (Settings > Theme). It looks great "
+        "in a browser or a modern terminal, where all 256 colours are available.",
     ]),
     ("1.3.2", "Address bar for Web", [
         "Web now has an address bar across the top: back, forward and reload buttons, the current "

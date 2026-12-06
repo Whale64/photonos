@@ -1,6 +1,7 @@
 """System apps: Monitor, Processes, Pi Info, Services, Logs, Disks, Packages, Power."""
 import curses
 import os
+import shlex
 import signal
 import threading
 import time
@@ -790,7 +791,7 @@ class Packages(App, FilterMixin):
                     programs.forget_package(name)
                     self.os.rescan_programs(wait=True)
             else:
-                self.os.run_external(self.os.sudo(["apt", "install", name]))
+                self.os.run_external(self.os.sudo(["sh", "-c", "apt install %s || { echo; echo '>> Refreshing the package lists and trying again...'; apt update && apt install %s; }" % (shlex.quote(name), shlex.quote(name))]), title="Installing " + name)
                 if programs.note_installed(name):
                     self.os.rescan_programs(wait=True)
                     self.os.toast("%s is on your Home screen (Installed tab)" % name, "ok", 5)

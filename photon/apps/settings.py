@@ -270,7 +270,7 @@ class Settings(App):
         ]
 
     DESCRIPTIONS = {
-        "Theme": "Colour scheme for the whole desktop.",
+        "Theme": "Colour scheme for the whole desktop. Tip: Glacier looks great over Raspberry Pi Connect and SSH.",
         "Glyphs": "auto picks simple characters on the Pi screen, fancy ones over SSH.",
         "Clock": "Show time as 24-hour (14:30) or 12-hour (2:30 PM).",
         "Temperature": "Celsius or Fahrenheit for CPU temperature and weather.",

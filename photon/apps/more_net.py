@@ -595,8 +595,7 @@ class RemoteAccess(App):
         elif k == "e":
             if not st.get("installed"):
                 if self.os.confirm("SSH server is not installed. Install it now?"):
-                    self.os.run_external(self.os.sudo(["apt-get", "install", "-y", "openssh-server"]),
-                                         title="Installing the SSH server")
+                    self.os.apt_install(["openssh-server"], title="Installing the SSH server")
             if self.os.confirm("Turn on SSH (now and at every boot)?"):
                 self.os.run_external(self.os.sudo(["systemctl", "enable", "--now", "ssh"]),
                                      title="Enabling SSH")

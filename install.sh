@@ -105,11 +105,12 @@ BLOCK
 fi
 
 if ask "Install optional extras (music player, traceroute, mouse support on the Pi screen)?"; then
-    $SUDO apt-get install -y mpg123 traceroute gpm || true
+    $SUDO apt-get install -y mpg123 traceroute gpm || { $SUDO apt-get update && $SUDO apt-get install -y mpg123 traceroute gpm; } || true
 fi
 
 if ask "Add support for graphical apps (opens them on the Pi's monitor next to a stats panel, plus the Web browser, ~120 MB)?"; then
-    $SUDO apt-get install -y sway foot xwayland cage fonts-dejavu-core surf x11-utils xdotool || true
+    GUI_PKGS="sway foot xwayland cage fonts-dejavu-core surf x11-utils xdotool"
+    $SUDO apt-get install -y $GUI_PKGS || { $SUDO apt-get update && $SUDO apt-get install -y $GUI_PKGS; } || true
     for g in video render input; do
         getent group "$g" >/dev/null && $SUDO usermod -aG "$g" "$TARGET_USER" 2>/dev/null || true
     done

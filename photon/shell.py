@@ -407,6 +407,14 @@ class Shell:
                 pass
         self.dirty = True
 
+    def apt_install(self, packages, title=None):
+        """apt-get install, refreshing the package lists and retrying once if it fails (stale lists
+        give "404 Not Found" after Debian replaces a package with a newer security update)."""
+        pkgs = " ".join(packages)
+        script = ("apt-get install -y {p} || {{ echo; echo '>> Refreshing the package lists and trying again...'; "
+                  "echo; apt-get update && apt-get install -y {p}; }}").format(p=pkgs)
+        return self.run_external(self.sudo(["sh", "-c", script]), title=title or ("Installing " + pkgs))
+
     def sudo(self, args):
         return args if os.geteuid() == 0 else ["sudo"] + list(args)
 
