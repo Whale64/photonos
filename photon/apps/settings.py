@@ -5,6 +5,7 @@ import re
 import time
 
 from .. import core
+from ..consolefont import CONSOLE_SETUP, read_setup as read_console_setup, setup_script as font_script
 from ..core import GL, LOGO, App, fmt_bytes, fmt_dur, is_enter
 from ..sysinfo import have, run
 from .system import bg
@@ -23,28 +24,16 @@ HEADER = [
 ]
 
 
-CONSOLE_SETUP = "/etc/default/console-setup"
-# (label, FONTFACE, FONTSIZE); None means keep the font and only fix the character set
+# (label, FONTFACE, FONTSIZE)
 FONTS = [
     ("Terminus 8x16   (standard, most text)", "Terminus", "8x16"),
-    ("Terminus 10x20  (bigger)", "Terminus", "10x20"),
+    ("Terminus 10x20  (a bit bigger)", "Terminus", "10x20"),
+    ("Terminus 11x22  (bigger)", "Terminus", "11x22"),
     ("Terminus 12x24  (big, good on TVs)", "Terminus", "12x24"),
+    ("Terminus 14x28  (very big)", "Terminus", "14x28"),
     ("Terminus 16x32  (huge, far away TVs)", "Terminus", "16x32"),
     ("Fixed 8x16      (Raspberry Pi OS default look)", "Fixed", "8x16"),
 ]
-
-
-def read_console_setup():
-    vals = {}
-    try:
-        with open(CONSOLE_SETUP) as f:
-            for line in f:
-                if "=" in line and not line.lstrip().startswith("#"):
-                    k, v = line.split("=", 1)
-                    vals[k.strip()] = v.strip().strip('"')
-    except OSError:
-        pass
-    return vals
 
 
 def console_font_label():
@@ -53,18 +42,6 @@ def console_font_label():
         return "configure..."
     face, size = v.get("FONTFACE", ""), v.get("FONTSIZE", "")
     return ("%s %s" % (face, size)).strip() or "default"
-
-
-def font_script(face, size):
-    """Shell script (run with sudo) that sets the font plus the Uni2 character set, which has the block
-    and box symbols PhotonOS draws (the "guess" set often lacks them and shows # instead)."""
-    sets = [("CODESET", "Uni2"), ("FONTFACE", face), ("FONTSIZE", size)]
-    lines = ["f=%s" % CONSOLE_SETUP]
-    for k, v in sets:
-        lines.append('if grep -q "^%s=" "$f"; then sed -i \'s/^%s=.*/%s="%s"/\' "$f"; '
-                     'else echo \'%s="%s"\' >> "$f"; fi' % (k, k, k, v, k, v))
-    lines.append("setupcon --force 2>/dev/null || setupcon")
-    return "; ".join(lines)
 
 
 class GPIO(App):

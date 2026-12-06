@@ -9,7 +9,7 @@ import threading
 import time
 import traceback
 
-from . import core
+from . import consolefont, core
 from .core import (GL, HITS, KEY_ESC, LOGO, Canvas, Config, LineEdit, ListView, Theme, big_width,
                    ctrl, data_path, draw_big, fmt_bytes, fmt_dur, is_back, is_char, is_enter)
 from .sysinfo import SysInfo
@@ -391,9 +391,15 @@ class Shell:
             return True
         return False
 
+    def refresh_console_map(self):
+        """On the Pi's own screen, find which symbols the console font has (it may have just changed)."""
+        if consolefont.on_console():
+            core.CONSOLE_MAP = consolefont.build_map(consolefont.font_chars())
+
     def repaint(self):
         """Redraw everything from scratch: after another program used the screen, or the font changed."""
         self.check_size()
+        self.refresh_console_map()
         try:
             self.scr.clear()            # clear() makes the next refresh repaint every cell
             self.draw_frame()
@@ -1536,6 +1542,9 @@ def start():
                 break
             except locale.Error:
                 continue
+    if consolefont.on_console():
+        consolefont.load_saved_font()          # in case boot didn't apply the chosen font
+        core.CONSOLE_MAP = consolefont.build_map(consolefont.font_chars())
     try:
         curses.wrapper(main, opts)
     except Exit:

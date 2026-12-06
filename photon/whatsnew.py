@@ -10,6 +10,15 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.3.4", "Console fonts done right", [
+        "No more # on the Pi's screen at any font size: Console font now uses a character set that "
+        "has the half blocks and shades PhotonOS draws, and PhotonOS swaps any symbol your font "
+        "lacks for a look-alike.",
+        "Your font choice now survives a reboot (it's saved where the Pi's boot reads it), and "
+        "PhotonOS loads it at start-up too, just in case.",
+        "Two more sizes: Terminus 11x22 and 14x28.",
+        "Already picked a font? Choose it again in Settings > Console font once to switch it over.",
+    ]),
     ("1.3.3", "Pi screen fixes", [
         "System messages printed on the Pi's screen (like \"Undervoltage detected\" or boot messages) "
         "no longer wreck the display: PhotonOS repaints itself within a few seconds.",

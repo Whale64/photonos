@@ -125,8 +125,8 @@ if [[ -d /etc/sysctl.d ]]; then
 fi
 
 if [[ -f /etc/default/console-setup ]] && ask "Use the crisp Terminus console font (recommended for the Pi screen)?"; then
-    # Uni2 has the block and box symbols PhotonOS draws (the default "guess" set shows them as #)
-    for kv in CODESET=Uni2 FONTFACE=Terminus FONTSIZE=8x16; do
+    # FullCyrSlav has the half blocks and shades PhotonOS draws (other sets show them as #)
+    for kv in CODESET=FullCyrSlav FONTFACE=Terminus FONTSIZE=8x16; do
         k=${kv%%=*}; v=${kv#*=}
         if grep -q "^$k=" /etc/default/console-setup; then
             $SUDO sed -i "s/^$k=.*/$k=\"$v\"/" /etc/default/console-setup
@@ -134,7 +134,8 @@ if [[ -f /etc/default/console-setup ]] && ask "Use the crisp Terminus console fo
             echo "$k=\"$v\"" | $SUDO tee -a /etc/default/console-setup >/dev/null
         fi
     done
-    $SUDO setupcon 2>/dev/null || true
+    # --save updates the cached copy that boot loads; without it the old font comes back at reboot
+    $SUDO setupcon --force --save 2>/dev/null || $SUDO setupcon --save 2>/dev/null || true
     c "Console font set to Terminus"
 fi
 

@@ -4,7 +4,7 @@ import json
 import os
 import time
 
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")
@@ -214,6 +214,10 @@ def is_char(k):
 HITS = []  # clickable regions registered while drawing: (y, x, h, w, action), absolute coords
 
 
+# Set by the shell on the Linux console: translate table for symbols its font can't show
+CONSOLE_MAP = None
+
+
 class Canvas:
     """A clipped rectangular view onto the screen. All coords are local."""
 
@@ -229,6 +233,8 @@ class Canvas:
     def put(self, y, x, s, attr=0):
         if y < 0 or y >= self.h or not s:
             return
+        if CONSOLE_MAP:
+            s = s.translate(CONSOLE_MAP)   # symbols the Pi's console font lacks -> look-alikes
         if x < 0:
             s = s[-x:]
             x = 0
