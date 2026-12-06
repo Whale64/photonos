@@ -106,6 +106,8 @@ fi
 
 if ask "Install optional extras (music player, traceroute, mouse support on the Pi screen)?"; then
     $SUDO apt-get install -y mpg123 traceroute gpm || { $SUDO apt-get update && $SUDO apt-get install -y mpg123 traceroute gpm; } || true
+    # if gpm won't talk to PhotonOS, it reads the mouse itself, which needs the "input" group
+    getent group input >/dev/null && $SUDO usermod -aG input "$TARGET_USER" 2>/dev/null || true
 fi
 
 if ask "Add support for graphical apps (opens them on the Pi's monitor next to a stats panel, plus the Web browser, ~120 MB)?"; then

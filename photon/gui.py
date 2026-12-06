@@ -282,6 +282,22 @@ def desktop_entries():
     return out
 
 
+# WebKit paints pages on the GPU through Skia, which leaves unpainted blocks on the Pi 3's GPU
+# (OpenGL ES 2 only). These make it paint on the CPU, and keep any OpenGL it still uses in software.
+WEBKIT_ENV = ("WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 "
+              "WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 WEBKIT_SKIA_GPU_PAINTING_THREADS=0 LIBGL_ALWAYS_SOFTWARE=1")
+
+
+def old_gpu():
+    """Pi 3, Zero 2 and older: the vc4 GPU, which only has OpenGL ES 2 and draws GUI windows badly."""
+    try:
+        with open("/proc/device-tree/model") as f:
+            model = f.read()
+    except OSError:
+        return False
+    return "Raspberry Pi" in model and not any(m in model for m in ("Pi 4", "Pi 400", "Pi 5", "Pi 500", "Compute Module 4", "Compute Module 5"))
+
+
 def launch(shell, name, cmd, urlbar=None):
     """Run a GUI app. Returns (rc, message-or-None)."""
     ok, how = status()
@@ -297,7 +313,10 @@ def launch(shell, name, cmd, urlbar=None):
     # X11 apps (surf and most GUI apps) run through Xwayland, whose GPU paths (glamor, dma-buf) leave
     # stale or blank areas on the Pi 3's vc4 driver. Plain shared-memory buffers are reliable.
     # WebKit's own GPU paths misbehave there too.
-    env = "WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 XWAYLAND_NO_GLAMOR=1 "
+    env = WEBKIT_ENV + " XWAYLAND_NO_GLAMOR=1 "
+    if old_gpu():
+        # draw the screen on the CPU too: slower, but every window shows completely
+        env += "WLR_RENDERER=pixman "
     xw = shutil.which("Xwayland")
     if xw:
         wrapper = data_path("xwayland-shm.sh")
@@ -309,7 +328,7 @@ def launch(shell, name, cmd, urlbar=None):
         except OSError:
             pass
     if not os.environ.get("XDG_RUNTIME_DIR") and os.path.isdir("/run/user/%d" % os.getuid()):
-        env = "XDG_RUNTIME_DIR=/run/user/%d " % os.getuid()
+        env += "XDG_RUNTIME_DIR=/run/user/%d " % os.getuid()
     split = has_split() and (shell.cfg["gui_layout"] != "full" or not has_cage())
     if split:
         full = env + split_command(shell.cfg.data, name, cmd, log, urlbar)

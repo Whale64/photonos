@@ -355,9 +355,11 @@ class Bases(App):
             return None
         base = self.BASES[self.ib][1]
         v = None
-        if s[:2] in ("0x", "0b", "0o") and len(s) > 2:
+        pre = {"x": 16, "b": 2, "o": 8}.get(s[1:2].lower())
+        # a prefix only counts when it can't be digits of the input base (in hex, 0b11 is a number)
+        if s[:1] == "0" and pre and len(s) > 2 and (pre == base or s[1].lower() not in "0123456789abcdef"[:base]):
             try:
-                v = int(s[2:], {"x": 16, "b": 2, "o": 8}[s[1]])
+                v = int(s[2:], pre)
             except ValueError:
                 v = None
         if v is None:
@@ -728,8 +730,13 @@ class Regex(App):
         for ln in self.lines:
             starts.append(pos)
             pos += len(ln) + 1
-        try:
-            for m in rx.finditer(text):
+        found, err = _find_matches(rx, text)
+        if err:
+            self.err = (err, None)
+            return
+        for spans, groups in found:
+            m = _Match(rx, spans, groups)
+            if True:
                 idx = len(self.matches)
                 self.matches.append(m)
                 a, b = m.span()
@@ -741,10 +748,6 @@ class Regex(App):
                         if s1 > s0:
                             self.hl.setdefault(li, []).append((s0, s1, idx))
                         li += 1
-                if len(self.matches) >= 500:
-                    break
-        except Exception as e:  # e.g. recursion limits
-            self.err = (str(e), None)
 
     def changed(self):
         self.compute()
@@ -873,6 +876,66 @@ class Regex(App):
                 mp.put(y, 2, _clip(lab, 8) + ":", A("dim"))
                 mp.put(y, 4 + min(8, len(lab)), _clip("-" if g is None else repr(g)[1:-1], mp.w - 12), A("acc2"))
                 y += 1
+
+
+class _Match:
+    """A finished regex match (found in a child process), with the bits the tester shows."""
+    def __init__(self, rx, spans, groups):
+        self.re, self._span, self._groups = rx, spans, groups
+
+    def span(self):
+        return self._span
+
+    def group(self, i=0):
+        return self._groups[i]
+
+
+def _find_matches(rx, text, limit=500, timeout=0.5):
+    """Run the regex in a child process, so a pattern that takes forever ("catastrophic
+    backtracking", e.g. (a+)+$) can be stopped instead of freezing PhotonOS."""
+    import pickle
+    import select
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:                                  # child: match, send results, quit
+        try:
+            os.close(r)
+            out = []
+            try:
+                for m in rx.finditer(text):
+                    out.append((m.span(), [m.group(i) for i in range((rx.groups or 0) + 1)]))
+                    if len(out) >= limit:
+                        break
+                data = pickle.dumps((out, None))
+            except Exception as e:                # e.g. recursion limits
+                data = pickle.dumps(([], str(e)))
+            with os.fdopen(w, "wb") as f:
+                f.write(data)
+        finally:
+            os._exit(0)
+    os.close(w)
+    buf = b""
+    end = time.time() + timeout
+    try:
+        while True:
+            left = end - time.time()
+            if left <= 0 or not select.select([r], [], [], left)[0]:
+                os.kill(pid, 9)
+                return [], "pattern too slow (it backtracks too much)"
+            chunk = os.read(r, 65536)
+            if not chunk:
+                break
+            buf += chunk
+    finally:
+        os.close(r)
+        try:
+            os.waitpid(pid, 0)
+        except OSError:
+            pass
+    try:
+        return pickle.loads(buf)
+    except Exception:
+        return [], "couldn't run the pattern"
 
 
 # =========================================================================== Journal
@@ -1303,7 +1366,7 @@ class Budget(App):
         except ValueError:
             self.toast("Not a number: " + s, "warn")
             return
-        if amt <= 0:
+        if not math.isfinite(amt) or amt <= 0:
             self.toast("Enter a positive amount", "warn")
             return
         base = INC_CATS if income else EXP_CATS
@@ -1605,7 +1668,10 @@ class Countdown(App):
         yearly = False
         d = None
         if s.startswith("+") and s[1:].isdigit():
-            d = _today() + DAY * int(s[1:])
+            try:
+                d = _today() + DAY * min(int(s[1:]), 36500)
+            except OverflowError:
+                d = None
         elif re.match(r"^\d{1,2}-\d{1,2}$", s):
             try:
                 mm, dd = [int(x) for x in s.split("-")]

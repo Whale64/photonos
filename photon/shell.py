@@ -54,7 +54,7 @@ class Shell:
         self.tasks = []
         self.current = None
         self.toasts = []
-        self.last_input = time.time()
+        self.last_input = time.monotonic()
         self.dirty = True
         self.tip = random.choice(TIPS)
         # home state
@@ -111,7 +111,11 @@ class Shell:
 
     def add_program(self):
         name = self.prompt("Add a program to Home - name", hint="e.g. My Script")
+        name = (name or "").strip()
         if not name:
+            return
+        if any(a.name.lower() == name.lower() for a in self.base_registry):
+            self.toast("%s is already a PhotonOS app: pick another name" % name, "warn", 5)
             return
         cmd = self.prompt("Command to run for " + name, hint="e.g. htop   or   python3 ~/bot.py")
         if not cmd:
@@ -121,6 +125,9 @@ class Shell:
         custom.append({"name": name, "cmd": cmd, "pause": pause})
         self.cfg["custom_apps"] = custom
         self.rescan_programs(wait=True)
+        if not any(a.name == name for a in self.programs):
+            self.toast("Couldn't add %s (is the command empty?)" % name, "err", 5)
+            return
         self.cat = CATS.index("Installed")
         self.hsel = self.htop = 0
         self.toast("Added %s to Installed" % name, "ok")
@@ -152,8 +159,9 @@ class Shell:
             from .apps import updater
             rels, err = updater.fetch_releases()
             self.cfg.data["last_update_check"] = time.time()
-            if rels:
-                latest = rels[0]["tag"]
+            stable = updater.latest_stable(rels) if rels else None
+            if stable:
+                latest = stable["tag"]
                 self.cfg.data["latest_seen"] = latest
                 if updater.is_newer(latest, core.VERSION):
                     self.update_available = latest
@@ -177,15 +185,16 @@ class Shell:
         if gpm:
             gpm.close()
             self.gpm = None
-        if self.cfg["mouse"] and core.on_vt() and os.path.exists(consolemouse.GPMCTL):
-            # The Pi's own screen: read gpm directly so clicks never turn into text selection.
-            # ncurses' own gpm link is switched off (NCURSES_GPM_TERMS in start()); mousemask(0) goes
-            # first anyway, because gpm gives events to the newest client and that must be us.
+        self._ptr = None
+        if self.cfg["mouse"] and core.on_vt():
+            # The Pi's own screen: read gpm (or the mouse itself) directly so clicks never turn into
+            # text selection. ncurses' own gpm link is switched off (NCURSES_GPM_TERMS in start());
+            # mousemask(0) goes first anyway, because gpm gives events to the newest client.
             try:
                 curses.mousemask(0)
             except curses.error:
                 pass
-            self.gpm = consolemouse.GpmMouse.connect()
+            self.gpm = consolemouse.connect()
             if self.gpm:
                 return
         try:
@@ -210,7 +219,7 @@ class Shell:
         self.dirty = True
 
     def toast(self, msg, kind="info", secs=2.8):
-        self.toasts.append([msg, kind, time.time() + secs])
+        self.toasts.append([msg, kind, time.monotonic() + secs])
         self.toasts = self.toasts[-4:]
 
     def greeting(self):
@@ -224,7 +233,8 @@ class Shell:
         now = datetime.datetime.now()
         if self.cfg["clock24"]:
             return now.strftime("%H:%M:%S" if secs else "%H:%M")
-        return now.strftime("%I:%M:%S %p" if secs else "%I:%M %p").lstrip("0")
+        ampm = "AM" if now.hour < 12 else "PM"     # %p is empty in many locales
+        return now.strftime("%I:%M:%S" if secs else "%I:%M").lstrip("0") + " " + ampm
 
     def fmt_temp(self, t):
         if t is None:
@@ -257,6 +267,7 @@ class Shell:
                 except curses.error:
                     break
                 if not isinstance(ch, str):
+                    curses.ungetch(ch)       # a real key typed straight after Esc: keep it
                     break
                 seq += ch
                 if len(seq) > 1 and (ch.isalpha() or ch == "~"):
@@ -265,39 +276,85 @@ class Shell:
             self.scr.timeout(getattr(self, "_timeout", 1000))
         if not seq:
             return KEY_ESC
-        return self.ESC_SEQ.get(seq, KEY_ESC)
+        if seq in self.ESC_SEQ:
+            return self.ESC_SEQ[seq]
+        if seq[0] in "[O" and len(seq) > 1:
+            return None                      # an unknown key sequence (e.g. Ctrl+Left): ignore it
+        if len(seq) == 1:
+            curses.unget_wch(seq)            # Esc then a key typed quickly: Esc now, the key next
+        return KEY_ESC
+
+    def _draw_pointer(self):
+        """Our own mouse pointer (when reading the mouse device directly): the cell under it in
+        reverse video. The old cell is put back unless the screen was redrawn since."""
+        pos = getattr(self.gpm, "pointer", None)
+        old = getattr(self, "_ptr", None)
+        if old and old[:2] == pos:
+            try:
+                if self.scr.inch(*pos) & curses.A_REVERSE == old[2] & curses.A_REVERSE ^ curses.A_REVERSE:
+                    return False                  # still drawn
+            except curses.error:
+                pass
+        if old:
+            try:
+                attr = self.scr.inch(old[0], old[1]) & ~0xFF & ~curses.A_CHARTEXT
+                if attr == (old[2] ^ curses.A_REVERSE):
+                    self.scr.chgat(old[0], old[1], 1, old[2])
+            except curses.error:
+                pass
+            self._ptr = None
+        if not pos:
+            return False
+        try:
+            attr = self.scr.inch(*pos) & ~curses.A_CHARTEXT
+            self.scr.chgat(pos[0], pos[1], 1, attr ^ curses.A_REVERSE)
+            self._ptr = (pos[0], pos[1], attr)
+        except curses.error:
+            pass
+        return True
 
     def _wait_gpm(self):
-        """With the gpm mouse: wait for a key or a mouse event. Returns a mouse event, or None to read
-        a key (or time out) the normal way."""
+        """With the console mouse: wait for a key or a mouse event. Returns a mouse event, or None to
+        read a key (or time out) the normal way."""
         pending = getattr(self, "_mouse_queue", None)
         if pending:
             return pending.pop(0)
         import select
         t = getattr(self, "_timeout", 1000)
+        deadline = None if t < 0 else time.time() + t / 1000.0
+        self._draw_pointer()
         self.scr.timeout(0)                       # anything ncurses already has buffered comes first
         try:
-            k = self.scr.get_wch()
+            k = self.scr.get_wch()                # (this also refreshes the screen)
             curses.ungetch(k) if isinstance(k, int) else curses.unget_wch(k)
             return None
         except curses.error:
             pass
         finally:
             self.scr.timeout(t)
-        try:
-            r, _w, _x = select.select([sys.stdin, self.gpm], [], [], None if t < 0 else t / 1000.0)
-        except (OSError, ValueError):
-            return None
-        if self.gpm in r:
+        while True:
+            left = None if deadline is None else max(0, deadline - time.time())
+            try:
+                r, _w, _x = select.select([sys.stdin] + self.gpm.all_fds(), [], [], left)
+            except (OSError, ValueError):
+                return None
+            if not r:
+                return "none"
+            if sys.stdin in r:
+                return None
             evs = self.gpm.read()
+            if evs is None:                       # gpm restarted / mouse unplugged: connect again
+                self.set_mouse()
+                return "none"
             if evs:
                 self._mouse_queue = evs[1:]
                 return evs[0]
-            if sys.stdin not in r:
+            if getattr(self.gpm, "moved", False):  # pointer moved: just move it on screen
+                self.gpm.moved = False
+                if self._draw_pointer():
+                    self.scr.refresh()
+            if deadline is not None and time.time() >= deadline:
                 return "none"
-        if not r:
-            return "none"
-        return None
 
     def getkey(self):
         if getattr(self, "gpm", None):
@@ -425,21 +482,23 @@ class Shell:
                 input("\n\033[2m[exit %s] Press Enter to return to PhotonOS...\033[0m" % rc)
         except (KeyboardInterrupt, EOFError):
             pass
-        except FileNotFoundError:
-            print("Command not found.")
+        except OSError as e:
+            print("Command not found." if isinstance(e, FileNotFoundError)
+                  else "Couldn't run it: %s" % (e.strerror or e))
             try:
                 input("Press Enter to return...")
             except (KeyboardInterrupt, EOFError):
                 pass
-        if core.wait_text_mode():            # a GUI app's compositor hands the screen back a bit late
-            time.sleep(0.2)
-        curses.reset_prog_mode()
-        curses.raw()
-        self.restore_console()
-        self.repaint()
-        self._restore_again = time.time() + 2   # once more, in case anything reset it after us
-        self.rescan_programs()  # something may have been installed or removed
-        self.dirty = True
+        finally:
+            if core.wait_text_mode():        # a GUI app's compositor hands the screen back a bit late
+                time.sleep(0.2)
+            curses.reset_prog_mode()
+            curses.raw()
+            self.restore_console()
+            self.repaint()
+            self._restore_again = time.monotonic() + 2   # once more, in case anything reset it after us
+            self.rescan_programs()  # something may have been installed or removed
+            self.dirty = True
         return rc
 
     def restore_console(self):
@@ -640,7 +699,7 @@ class Shell:
 
     def draw_toasts(self, c):
         A = self.theme
-        now = time.time()
+        now = time.monotonic()
         self.toasts = [t for t in self.toasts if t[2] > now]
         y = 1
         for msg, kind, _ in self.toasts:
@@ -654,11 +713,11 @@ class Shell:
 
     def draw_frame(self):
         scr = self.scr
-        if os.environ.get("TERM") == "linux" and time.time() - getattr(self, "_full_paint", 0) > 3:
+        if os.environ.get("TERM") == "linux" and time.monotonic() - getattr(self, "_full_paint", float("-inf")) > 3:
             # On the Pi's own screen the kernel and boot services print messages (e.g. "Undervoltage
             # detected") straight onto the console, scrolling it behind curses' back. Repainting every
             # cell now and then puts the screen right again within a few seconds, without flicker.
-            self._full_paint = time.time()
+            self._full_paint = time.monotonic()
             self.check_size()
             if self.theme.vt:
                 try:
@@ -705,7 +764,7 @@ class Shell:
             clk = self.clock_str().split(" ")[0]
             draw_big(main, 1, 3, clk, A("acc"), 2)
             bx = 3 + big_width(clk, 2) + 4
-            ampm = "" if self.cfg["clock24"] else datetime.datetime.now().strftime("%p")
+            ampm = "" if self.cfg["clock24"] else ("AM" if datetime.datetime.now().hour < 12 else "PM")
             if ampm:
                 main.put(5, bx - 3, ampm, A("acc2"))
             main.put(1, bx, self.greeting(), A("hi"))
@@ -767,6 +826,8 @@ class Shell:
             self.htop = srow
         if srow >= self.htop + rows:
             self.htop = srow - rows + 1
+        total_rows = (len(apps) + cols - 1) // cols
+        self.htop = max(0, min(self.htop, total_rows - rows))   # no empty rows after a resize
         pad = (gw - (cols * (tw + 1) - 1)) // 2
         for i, app in enumerate(apps):
             r = i // cols - self.htop
@@ -791,7 +852,6 @@ class Shell:
             if app.name == "Updater" and self.update_available:
                 main.put(ty, tx + tw - 7, " NEW ", A("inv2"))
             main.hit(ty, tx, th, tw, ("tile", i))
-        total_rows = (len(apps) + cols - 1) // cols
         if total_rows > rows:
             main.right(gy - 1, " %s%s more: %d/%d " % (GL.up, GL.down, srow + 1, total_rows), A("dim"), 2)
         if apps:
@@ -871,7 +931,7 @@ class Shell:
                     c.put(h1 + 3, 2, "Open apps stay running here."[: w - 4], A("dim"))
                     c.put(h1 + 4, 2, "F3 switches between them."[: w - 4], A("dim"))
             for i, t in enumerate(self.tasks[: h2 - 2]):
-                c.put(h1 + 1 + i, 2, "%s %s" % (GL.bullet, t.title())[: w - 4], A("ok"))
+                c.put(h1 + 1 + i, 2, ("%s %s" % (GL.bullet, t.title()))[: w - 4], A("ok"))
                 c.hit(h1 + 1 + i, 1, 1, w - 2, ("task", t))
         h3 = 5
         if h1 + h2 + h3 <= c.h:
@@ -957,7 +1017,7 @@ class Shell:
                 k = self.resolve_mouse(k, since)
             if k is None or k == curses.KEY_RESIZE:
                 continue
-            self.last_input = time.time()
+            self.last_input = time.monotonic()
             r = key(k)
             if r is not None:
                 self.dirty = True
@@ -1058,7 +1118,7 @@ class Shell:
 
             def row(cc, y, x, ww, item, s):
                 cc.put(y, x, item[:ww], A("norm"))
-            lv.draw(inner, 0, 0, inner.h - 1, inner.w, row, attr_sb=A("box"))
+            lv.draw(inner, 0, 0, inner.h - 1, inner.w, row, attr_sb=A("box"), clickable=False)
             inner.put(inner.h - 1, 0, "[ OK ]  press Enter", A("dim"))
             inner.hit(inner.h - 1, 0, 1, 6, ("key", 10))
 
@@ -1509,7 +1569,7 @@ class Shell:
             k = self.getkey()
             if k is not None and k != curses.KEY_RESIZE:
                 break
-        self.last_input = time.time()
+        self.last_input = time.monotonic()
         self.repaint()                  # also a handy way to fix a garbled screen: Ctrl+L, any key
 
     # ------------------------------------------------------------- main loop
@@ -1532,7 +1592,7 @@ class Shell:
         return True
 
     def run(self):
-        if self.cfg["splash"]:
+        if self.cfg["splash"] and not getattr(self, "no_splash", False):
             self.splash()
         from . import whatsnew
         if not self.cfg["welcomed"]:
@@ -1547,7 +1607,7 @@ class Shell:
             target = self.current
             interval = target.interval if target else 1.0
             if self.toasts:
-                interval = min(interval, max(0.05, min(t[2] for t in self.toasts) - time.time()))
+                interval = min(interval, max(0.05, min(t[2] for t in self.toasts) - time.monotonic()))
             interval = max(0.016, min(interval, 1.0))
             if self.sys.update():
                 self.dirty = True
@@ -1556,7 +1616,7 @@ class Shell:
                     self.dirty = True
                 if target.interval < 1.0:
                     self.dirty = True
-            if getattr(self, "_restore_again", 0) and time.time() >= self._restore_again:
+            if getattr(self, "_restore_again", 0) and time.monotonic() >= self._restore_again:
                 self._restore_again = 0
                 self.restore_console()
                 self.repaint()
@@ -1575,10 +1635,10 @@ class Shell:
             if k is None:
                 mins = self.cfg["saver_minutes"] or 0
                 if (mins > 0 and self.cfg["screensaver"] != "Off"
-                        and time.time() - self.last_input > mins * 60):
+                        and time.monotonic() - self.last_input > mins * 60):
                     self.screensaver()
                 continue
-            self.last_input = time.time()
+            self.last_input = time.monotonic()
             self.dirty = True
             if isinstance(k, tuple):
                 k = self.safe(self.resolve_mouse, k)
@@ -1610,7 +1670,7 @@ def main(scr, opts=None):
     opts = opts or {}
     sh = Shell(scr)
     if opts.get("no_splash"):
-        sh.cfg.data["splash"] = False
+        sh.no_splash = True          # this run only: never saved to the config
     if opts.get("app"):
         cls = sh.find_app(opts["app"])
         if cls is None:
@@ -1672,7 +1732,7 @@ def start():
                 break
             except locale.Error:
                 continue
-    if core.on_vt() and os.path.exists(consolemouse.GPMCTL):
+    if core.on_vt():
         # PhotonOS reads gpm itself; ncurses' gpm link would steal clicks and let gpm select text
         os.environ["NCURSES_GPM_TERMS"] = consolemouse.NO_NCURSES_GPM
     if consolefont.on_console():

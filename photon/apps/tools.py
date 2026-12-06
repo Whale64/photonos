@@ -176,9 +176,16 @@ class Files(App, FilterMixin):
         elif k == "p" and self.clip:
             op, src = self.clip
             dst = os.path.join(self.path, os.path.basename(src))
-            if os.path.exists(dst):
+            if os.path.lexists(dst):
                 base, ext = os.path.splitext(dst)
-                dst = base + "_copy" + ext
+                n = 1
+                while os.path.lexists(dst):         # never paste over an existing file
+                    dst = "%s_copy%s%s" % (base, n if n > 1 else "", ext)
+                    n += 1
+            rs, rd = os.path.realpath(src), os.path.realpath(self.path)
+            if os.path.isdir(src) and os.path.commonpath([rs, rd]) == rs:
+                self.toast("Can't put a folder inside itself", "warn")
+                return True
             try:
                 if op == "move":
                     shutil.move(src, dst)
@@ -194,6 +201,9 @@ class Files(App, FilterMixin):
         elif k == "r" and e:
             n = self.os.prompt("Rename", e["name"])
             if n and n != e["name"]:
+                if os.path.lexists(os.path.join(self.path, n)):
+                    self.toast("%s already exists" % n, "warn")
+                    return True
                 try:
                     os.rename(full, os.path.join(self.path, n))
                 except OSError as ex:
@@ -322,7 +332,7 @@ class Editor(App):
         if path and os.path.exists(path):
             try:
                 with open(path, errors="replace") as f:
-                    self.lines = f.read().expandtabs(4).split("\n") or [""]
+                    self.lines = f.read().split("\n") or [""]   # tabs kept, so saving doesn't change them
             except OSError as e:
                 self.toast(str(e), "err")
 
@@ -428,7 +438,7 @@ class Editor(App):
         elif k == curses.KEY_DOWN:
             self.r = min(len(L) - 1, self.r + 1)
         elif k == curses.KEY_LEFT:
-            if self.c > 0:
+            if min(self.c, len(line)) > 0:
                 self.c = min(self.c, len(line)) - 1
             elif self.r > 0:
                 self.r -= 1
@@ -518,7 +528,7 @@ class Editor(App):
             cur = r == self.r
             c.put(i, 0, str(r + 1).rjust(gut - 1), A("acc") if cur else A("dim"))
             line = L[r]
-            seg = line[self.left: self.left + w]
+            seg = line[self.left: self.left + w].replace("\t", " ")    # a tab shows as one space
             s = line.lstrip()
             role = "dim" if s.startswith(cmt) else ("acc2" if s.startswith("[") and s.rstrip().endswith("]") else
                                                     "title" if s.startswith("#") and ext == ".md" else "norm")
@@ -563,6 +573,15 @@ _FUNCS.update(abs=abs, round=round, min=min, max=max, int=int, float=float, hex=
 _CONSTS = {"pi": math.pi, "e": math.e, "tau": math.tau, "inf": math.inf}
 
 
+_MAX_BITS = 100000      # results bigger than this would freeze the Pi (the preview runs on every key)
+
+
+def _chk(v):
+    if isinstance(v, int) and v.bit_length() > _MAX_BITS:
+        raise ValueError("number too large")
+    return v
+
+
 def safe_eval(expr, names):
     expr = expr.replace("^", "**").replace("×", "*").replace("÷", "/")
 
@@ -573,11 +592,15 @@ def safe_eval(expr, names):
             return n.value
         if isinstance(n, ast.BinOp) and type(n.op) in _OPS:
             a, b = ev(n.left), ev(n.right)
-            if isinstance(n.op, ast.Pow) and abs(b) > 10000:
-                raise ValueError("exponent too large")
-            return _OPS[type(n.op)](a, b)
+            if isinstance(n.op, ast.Pow):
+                if abs(b) > 10000 or (isinstance(a, int) and isinstance(b, int) and b > 0 and abs(a) > 1
+                                      and b * math.log2(abs(a)) > _MAX_BITS):
+                    raise ValueError("number too large")
+            if isinstance(n.op, ast.LShift) and isinstance(b, int) and b > _MAX_BITS:
+                raise ValueError("number too large")
+            return _chk(_OPS[type(n.op)](a, b))
         if isinstance(n, ast.UnaryOp) and type(n.op) in _OPS:
-            return _OPS[type(n.op)](ev(n.operand))
+            return _chk(_OPS[type(n.op)](ev(n.operand)))
         if isinstance(n, ast.Name):
             if n.id in names:
                 return names[n.id]
@@ -585,7 +608,10 @@ def safe_eval(expr, names):
                 return _CONSTS[n.id]
             raise NameError(n.id)
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _FUNCS:
-            return _FUNCS[n.func.id](*[ev(a) for a in n.args])
+            args = [ev(a) for a in n.args]
+            if n.func.id == "factorial" and args and isinstance(args[0], (int, float)) and args[0] > 5000:
+                raise ValueError("number too large")
+            return _chk(_FUNCS[n.func.id](*args))
         raise ValueError("unsupported")
     return ev(ast.parse(expr, mode="eval"))
 
@@ -604,6 +630,8 @@ class Calculator(App):
         super().__init__(os_)
         self.ed = LineEdit()
         self.hist = load_json("calc_history.json", [])
+        if not isinstance(self.hist, list):
+            self.hist = []
         self.vars = {"ans": 0}
         self.hi = None
         self.preview = ""
@@ -821,9 +849,14 @@ class Notes(App):
                 self.load()
         elif k == "r" and f:
             t = self.os.prompt("Rename note", f[:-3])
-            if t:
-                os.rename(os.path.join(self.dir, f), os.path.join(self.dir, t + ".md"))
-                self.load()
+            fn = "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in (t or "")).strip()
+            if fn and fn + ".md" != f:
+                dst = os.path.join(self.dir, fn + ".md")
+                if os.path.exists(dst):
+                    self.os.toast("A note called %s already exists" % fn, "warn")
+                else:
+                    os.rename(os.path.join(self.dir, f), dst)
+                    self.load()
         else:
             return self.lv.key(k)
         return True
@@ -869,7 +902,9 @@ class Todo(App):
 
     def __init__(self, os_):
         super().__init__(os_)
-        self.items = load_json("todo.json", [])
+        items = load_json("todo.json", [])
+        self.items = [dict({"text": "", "done": False, "prio": 0}, **it) for it in
+                      (items if isinstance(items, list) else []) if isinstance(it, dict)]
         self.lv = ListView(self.items)
 
     def save(self):
@@ -949,6 +984,8 @@ class Calendar(App):
         super().__init__(os_)
         self.day = datetime.date.today()
         self.events = load_json("calendar.json", {})
+        if not isinstance(self.events, dict):
+            self.events = {}
         self.esel = 0
 
     def click(self, d):
@@ -1153,9 +1190,12 @@ class Clock(App):
             self.t_left = self.t_min * 60
         elif k == "s" and self.mode == 2:
             v = self.os.prompt("Timer minutes", str(self.t_min))
-            if v and v.replace(".", "").isdigit():
-                self.t_min = max(0.1, float(v))
+            try:
+                self.t_min = min(6000, max(0.1, float(v)))
                 self.t_left = self.t_min * 60
+            except (TypeError, ValueError):
+                if v:
+                    self.os.toast("Type a number of minutes", "warn")
         else:
             return False
         return True

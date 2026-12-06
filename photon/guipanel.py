@@ -113,15 +113,15 @@ class Panel:
         if y + 3 < H - need_bottom:
             y += 1
             y = self.section(p, y, "MEMORY")
-            for label, used, total, role in [("RAM", s.mem_used, s.mem_total, "acc")] + [
+            for label, used, total, role, dev in [("RAM", s.mem_used, s.mem_total, "acc", None)] + [
                     ("zram" if "zram" in sw["name"] else "swap", sw["used"], sw["size"],
-                     "ok" if "zram" in sw["name"] else "warn") for sw in swaps()]:
+                     "ok" if "zram" in sw["name"] else "warn", sw["name"]) for sw in swaps()]:
                 if y + 1 >= H - need_bottom:
                     break
                 p.put(y, 0, label, A("hi"))
                 extra = ""
                 if label == "zram":
-                    orig, comp, _alg = zram_stats([sw for sw in swaps() if "zram" in sw["name"]][0]["name"])
+                    orig, comp, _alg = zram_stats(dev)
                     extra = " %.1fx" % (orig / comp) if comp else ""
                 p.right(y, "%s/%s%s" % (fmt_bytes(used), fmt_bytes(total), extra), A("dim"))
                 p.bar(y + 1, 0, w, used / total if total else 0, A(role), A("dim"))

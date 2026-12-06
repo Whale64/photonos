@@ -16,6 +16,37 @@ from .system import bg
 UA = {"User-Agent": "curl/8.0 PhotonOS"}
 
 
+def nm_split(line):
+    """Split one line of `nmcli -t` output: ':' separates fields, '\\' escapes ':' and '\\'."""
+    parts, cur, esc = [], [], False
+    for ch in line:
+        if esc:
+            cur.append(ch)
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == ":":
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    parts.append("".join(cur))
+    return parts
+
+
+def nm_denied(out):
+    o = out.lower()
+    return "not authorized" in o or "insufficient privileges" in o or "permission" in o
+
+
+def nm_run(args, timeout):
+    """Run an nmcli command, retrying with sudo -n if polkit refuses it."""
+    rc, out = run(args, timeout=timeout)
+    if rc != 0 and nm_denied(out):
+        rc, out = run(["sudo", "-n"] + args, timeout=timeout)
+    return rc, out
+
+
 def http_get(url, timeout=10):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -150,8 +181,7 @@ class WiFi(App):
                        "--rescan", "yes" if rescan else "auto"], timeout=20)
         nets, seen = [], set()
         for line in out.splitlines():
-            parts = line.replace("\\:", "\x00").split(":")
-            parts = [p.replace("\x00", ":") for p in parts]
+            parts = nm_split(line)
             if len(parts) < 5 or not parts[1] or parts[1] in seen:
                 continue
             seen.add(parts[1])
@@ -184,12 +214,28 @@ class WiFi(App):
         self.msg = "Connecting to %s..." % net["ssid"]
 
         def go():
-            rc, out = run(args, timeout=45)
-            if rc != 0 and "permission" in out.lower():
-                rc, out = run(["sudo", "-n"] + args, timeout=45)
+            rc, out = nm_run(args, 45)
             self.toast(("Connected to %s" % net["ssid"]) if rc == 0 else out.strip()[:70], "ok" if rc == 0 else "err")
             self.scan(False)
         bg(go)
+
+    def disconnect(self):
+        rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE", "dev"], timeout=5)
+        errs = []
+        for line in out.splitlines():
+            f = nm_split(line)
+            if len(f) >= 2 and f[1] == "wifi":
+                rc, o = nm_run(["nmcli", "dev", "disconnect", f[0]], 10)
+                if rc != 0:
+                    errs.append(o.strip())
+        self.toast(errs[0][:70] if errs else "Wi-Fi disconnected", "err" if errs else "warn")
+        self.scan(False)
+
+    def toggle_radio(self):
+        rc, out = run(["nmcli", "radio", "wifi"], timeout=5)
+        new = "off" if out.strip() == "enabled" else "on"
+        rc, out = nm_run(["nmcli", "radio", "wifi", new], 10)
+        self.toast(("Wi-Fi radio " + new) if rc == 0 else out.strip()[:70], "ok" if rc == 0 else "err")
 
     def key(self, k):
         if not self.nm:
@@ -200,24 +246,19 @@ class WiFi(App):
         elif is_enter(k) and n:
             self.connect(n)
         elif k == "d":
-            rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE", "dev"], timeout=5)
-            for line in out.splitlines():
-                if line.endswith(":wifi"):
-                    run(["nmcli", "dev", "disconnect", line.split(":")[0]], timeout=10)
-            self.toast("Wi-Fi disconnected", "warn")
-            bg(self.scan, False)
+            bg(self.disconnect)
         elif k == "o":
-            rc, out = run(["nmcli", "radio", "wifi"], timeout=5)
-            new = "off" if "enabled" in out else "on"
-            run(["nmcli", "radio", "wifi", new], timeout=10)
-            self.toast("Wi-Fi radio " + new)
+            bg(self.toggle_radio)
         elif k == "h":
             ssid = self.os.prompt("Hotspot name", "PhotonOS-" + self.sys.hostname)
             if ssid:
                 pw = self.os.prompt("Hotspot password (8+ chars)", password=True)
                 if pw and len(pw) >= 8:
-                    rc, out = run(["nmcli", "dev", "wifi", "hotspot", "ssid", ssid, "password", pw], timeout=30)
-                    self.toast("Hotspot up" if rc == 0 else out.strip()[:70], "ok" if rc == 0 else "err")
+                    def go():
+                        rc, out = nm_run(["nmcli", "dev", "wifi", "hotspot", "ssid", ssid, "password", pw], 30)
+                        self.toast("Hotspot up" if rc == 0 else out.strip()[:70], "ok" if rc == 0 else "err")
+                    self.toast("Starting hotspot...")
+                    bg(go)
                 elif pw is not None:
                     self.toast("Password too short", "err")
         else:
@@ -284,10 +325,15 @@ class NetTools(App):
             self.proc.terminate()
         self.proc = None
 
-    def stream(self, cmd):
+    def reset(self):
+        """Stop any running ping/trace and clear the output for a new tool."""
         self.stop()
-        self.out.set([], keep=False)
+        with self.lock:
+            self.out.set([], keep=False)
         self.lat = []
+
+    def stream(self, cmd):
+        self.reset()
         try:
             self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          universal_newlines=True, bufsize=1)
@@ -295,21 +341,24 @@ class NetTools(App):
             self.emit("%s is not installed" % cmd[0])
             return
         proc = self.proc
+        lat = self.lat
 
         def reader():
             for line in proc.stdout:
+                if self.proc is not proc:
+                    break  # stopped / replaced by another tool
                 line = line.rstrip()
                 self.emit(line)
                 if "time=" in line:
                     try:
-                        self.lat.append(float(line.split("time=")[1].split()[0]))
+                        lat.append(float(line.split("time=")[1].split()[0]))
                     except (ValueError, IndexError):
                         pass
-            self.emit("-- done --")
+            if self.proc is proc:
+                self.emit("-- done --")
         bg(reader)
 
     def dns(self, host):
-        self.out.set([], keep=False)
         t = time.time()
         try:
             res = socket.getaddrinfo(host, None)
@@ -328,15 +377,25 @@ class NetTools(App):
             self.emit("lookup failed: %s" % e)
 
     def ports(self, host):
-        self.out.set([], keep=False)
-        self.emit("scanning %d common ports on %s ..." % (len(COMMON_PORTS), host))
+        try:
+            fam, _, _, _, sa = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)[0]
+        except Exception as e:
+            self.emit("lookup failed: %s" % e)
+            return
+        self.emit("scanning %d common ports on %s (%s) ..." % (len(COMMON_PORTS), host, sa[0]))
         found = []
 
+        try:
+            socket.socket(fam, socket.SOCK_STREAM).close()
+        except OSError as e:
+            self.emit("cannot scan %s: %s" % (sa[0], e))
+            return
+
         def probe(p):
-            s = socket.socket()
+            s = socket.socket(fam, socket.SOCK_STREAM)
             s.settimeout(0.6)
             try:
-                if s.connect_ex((host, p)) == 0:
+                if s.connect_ex((sa[0], p) + tuple(sa[2:])) == 0:
                     try:
                         name = socket.getservbyport(p)
                     except OSError:
@@ -355,7 +414,6 @@ class NetTools(App):
         self.emit("done: %d open" % len(found))
 
     def lan(self):
-        self.out.set([], keep=False)
         lines = read("/proc/net/arp").splitlines()[1:]
         self.emit("%-16s %-18s %s" % ("IP", "MAC", "DEVICE"))
         for l in lines:
@@ -378,14 +436,17 @@ class NetTools(App):
             h = self.os.prompt("DNS lookup", "raspberrypi.com")
             if h:
                 self.title_ = "dns " + h
+                self.reset()
                 bg(self.dns, h)
         elif k == "3":
             h = self.os.prompt("Port scan host", "127.0.0.1")
             if h:
                 self.title_ = "ports " + h
+                self.reset()
                 bg(self.ports, h)
         elif k == "4":
             self.title_ = "LAN neighbours"
+            self.reset()
             bg(self.lan)
         elif k == "5":
             h = self.os.prompt("Traceroute host", "1.1.1.1")
@@ -518,7 +579,9 @@ class Weather(App):
         except (KeyError, IndexError, TypeError):
             c.put(1, 2, "Unexpected weather data.", A("err"))
             return
-        p = self.panel(c, 0, 0, 9, c.w, place + ("  (updating)" if self.loading else ""), True)
+        # a failed refresh keeps the old data on screen, so say so instead of hiding the error
+        note = "  (updating)" if self.loading else ("  (update failed - old data; r to retry)" if self.err else "")
+        p = self.panel(c, 0, 0, 9, c.w, place + note, True)
         art = WEATHER_ART[wkind(desc)]
         for i, l in enumerate(art):
             p.put(1 + i, 1, l, A("warn") if wkind(desc) == "sun" else A("acc"))
@@ -600,9 +663,10 @@ class SpeedTest(App):
         try:
             self.state = "ping"
             times = []
-            for _ in range(5):
+            addr = socket.getaddrinfo("speed.cloudflare.com", 443, type=socket.SOCK_STREAM)[0][4]
+            for _ in range(5):  # TCP connect time = one round trip (no DNS/TLS in the measurement)
                 t = time.time()
-                http_get("https://speed.cloudflare.com/__down?bytes=0", 5)
+                socket.create_connection(addr[:2], 5).close()
                 times.append((time.time() - t) * 1000)
             self.ping = min(times)
             self.state = "download"

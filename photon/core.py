@@ -1,11 +1,13 @@
 """PhotonOS core: config, themes, glyphs, drawing canvas and reusable widgets."""
 import curses
+import itertools
 import json
 import os
 import sys
+import threading
 import time
 
-VERSION = "1.4.2"
+VERSION = "1.5.0"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")
@@ -36,13 +38,61 @@ DEFAULT_CONFIG = {
 
 
 # --------------------------------------------------------------------------- config
+def _same_kind(v, default):
+    """True if a loaded config value has the type its DEFAULT_CONFIG entry expects."""
+    if isinstance(default, bool):
+        return isinstance(v, bool)
+    if isinstance(default, (int, float)):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, type(default))
+
+
+def _clean_config(loaded):
+    """Loaded config values, minus any whose type is wrong (a hand-edited or damaged file).
+    Keys PhotonOS has no default for are kept as they are."""
+    out = {}
+    if not isinstance(loaded, dict):
+        return out
+    for k, v in loaded.items():
+        if k not in DEFAULT_CONFIG:
+            out[k] = v
+            continue
+        if not _same_kind(v, DEFAULT_CONFIG[k]):
+            continue
+        if k in ("favorites", "hidden_programs"):
+            v = [x for x in v if isinstance(x, str)]
+        elif k == "custom_apps":
+            v = [x for x in v if isinstance(x, dict)]
+        out[k] = v
+    return out
+
+
+_tmp_seq = itertools.count()
+
+
+def _write_atomic(path, text):
+    """Write text to path via a temp file no other writer (thread or process) shares."""
+    tmp = "%s.%d.%d.%d.tmp" % (path, os.getpid(), threading.get_ident(), next(_tmp_seq))
+    try:
+        with open(tmp, "w") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 class Config:
     def __init__(self):
         self.path = os.path.join(CONFIG_DIR, "config.json")
         self.data = dict(DEFAULT_CONFIG)
+        self._lock = threading.RLock()
         try:
             with open(self.path) as f:
-                self.data.update(json.load(f))
+                self.data.update(_clean_config(json.load(f)))
         except Exception:
             pass
 
@@ -57,14 +107,15 @@ class Config:
         return self.data.get(k, d)
 
     def save(self):
-        try:
-            os.makedirs(CONFIG_DIR, exist_ok=True)
-            tmp = self.path + ".tmp"
-            with open(tmp, "w") as f:
-                json.dump(self.data, f, indent=2)
-            os.replace(tmp, self.path)
-        except Exception:
-            pass
+        # Saved from the main loop and from background threads (update check): one at a time,
+        # from a snapshot, through a temp file of its own.
+        with self._lock:
+            try:
+                text = json.dumps(dict(self.data), indent=2)
+                os.makedirs(CONFIG_DIR, exist_ok=True)
+                _write_atomic(self.path, text)
+            except Exception:
+                pass
 
 
 def data_path(*parts):
@@ -83,10 +134,7 @@ def load_json(name, default):
 
 def save_json(name, obj):
     try:
-        p = data_path(name)
-        with open(p + ".tmp", "w") as f:
-            json.dump(obj, f, indent=1)
-        os.replace(p + ".tmp", p)
+        _write_atomic(data_path(name), json.dumps(obj, indent=1))
     except Exception:
         pass
 
@@ -596,8 +644,9 @@ class ListView:
             return False
         return True
 
-    def draw(self, c, y, x, h, w, render, scrollbar=True, attr_sb=0):
-        """render(c, y, x, w, item, selected) draws one row."""
+    def draw(self, c, y, x, h, w, render, scrollbar=True, attr_sb=0, clickable=True):
+        """render(c, y, x, w, item, selected) draws one row. clickable=False for text that is only
+        read (no rows to pick), so a click can't count as "click the selected row again"."""
         self.page = max(1, h - 1)
         n = len(self.items)
         if self.sel < self.top:
@@ -611,7 +660,8 @@ class ListView:
             if idx >= n:
                 break
             render(c, y + i, x, rw, self.items[idx], idx == self.sel)
-            c.hit(y + i, x, 1, rw, ("list", self, idx))
+            if clickable:
+                c.hit(y + i, x, 1, rw, ("list", self, idx))
         if scrollbar and n > h and h > 0:
             size = max(1, h * h // n)
             pos = (h - size) * self.top // max(1, n - h)

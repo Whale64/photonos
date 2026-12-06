@@ -20,12 +20,26 @@ UA = {"User-Agent": "PhotonOS-Updater", "Accept": "application/vnd.github+json"}
 
 
 def parse_version(v):
-    nums = re.findall(r"\d+", v or "")
-    return tuple(int(n) for n in nums[:4]) or (0,)
+    """'v1.2.3' -> (1, 2, 3, 1); 'v1.2.3-rc1' -> (1, 2, 3, 0, 1): a pre-release ranks below its release."""
+    m = re.match(r"\s*[vV]?(\d+(?:\.\d+)*)(.*)", v or "")
+    if not m:
+        return (0,)
+    nums = [int(n) for n in m.group(1).split(".")[:4]]
+    nums += [0] * (4 - len(nums))           # 1.2 == 1.2.0
+    suffix = m.group(2).strip()
+    if not suffix:
+        return tuple(nums) + (1,)
+    return tuple(nums) + (0,) + tuple(int(n) for n in re.findall(r"\d+", suffix)[:3])
 
 
 def is_newer(tag, current):
     return parse_version(tag) > parse_version(current)
+
+
+def latest_stable(rels):
+    """Newest non-prerelease release (rels as returned by fetch_releases), or None."""
+    stable = [r for r in rels if not r.get("pre") and parse_version(r["tag"])[4:5] != (0,)]
+    return stable[0] if stable else None
 
 
 def _get_json(url, timeout):
@@ -128,9 +142,10 @@ class Updater(App):
             self.rel_lv.set(rels, keep=False)
             self.checked_at = time.time()
             self.cfg.data["last_update_check"] = self.checked_at
-            if rels:
-                self.cfg.data["latest_seen"] = rels[0]["tag"]
-                self.os.update_available = rels[0]["tag"] if is_newer(rels[0]["tag"], core.VERSION) else None
+            stable = latest_stable(rels)
+            if stable:
+                self.cfg.data["latest_seen"] = stable["tag"]
+                self.os.update_available = stable["tag"] if is_newer(stable["tag"], core.VERSION) else None
             self.cfg.save()
             self.checking = False
             self._new = True
@@ -138,8 +153,7 @@ class Updater(App):
 
     @property
     def latest(self):
-        stable = [r for r in self.releases if not r["pre"]]
-        return (stable or self.releases or [None])[0]
+        return latest_stable(self.releases) or (self.releases or [None])[0]
 
     # ---------------------------------------------------------------- installing
     def start_install(self, url, label):

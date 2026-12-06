@@ -1,6 +1,7 @@
 """System apps: Monitor, Processes, Pi Info, Services, Logs, Disks, Packages, Power."""
 import curses
 import os
+import re
 import shlex
 import signal
 import threading
@@ -409,6 +410,19 @@ class Services(App, FilterMixin):
                 if len(parts) >= 4:
                     units.append(dict(unit=parts[0], load=parts[1], active=parts[2], sub=parts[3],
                                       desc=parts[4] if len(parts) > 4 else ""))
+            # list-units only shows loaded units: add installed-but-unloaded ones (e.g. a disabled
+            # ssh.service) so they can be found under "All" and enabled
+            known = {u["unit"] for u in units}
+            rc2, out2 = run(["systemctl", "list-unit-files", "--type=service", "--no-legend",
+                             "--no-pager", "--plain"], timeout=8)
+            if rc2 == 0:
+                for line in out2.splitlines():
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[0] not in known and not parts[0].endswith("@.service") \
+                            and parts[1] != "alias":
+                        known.add(parts[0])
+                        units.append(dict(unit=parts[0], load="not-loaded", active="inactive", sub="dead",
+                                          desc="(%s)" % parts[1]))
         self.units = units
         self.err = None if rc == 0 else out.strip()[:80]
         self.loading = False
@@ -573,6 +587,11 @@ class Logs(App, FilterMixin):
 
 
 # =========================================================================== Disks
+def unescape_mount(path):
+    """/proc/mounts writes space, tab, newline and backslash as octal escapes (\\040 ...)."""
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), path)
+
+
 class Disks(App):
     name = "Disks"
     icon = ("(===)", "(___)")
@@ -598,8 +617,9 @@ class Disks(App):
             if len(f) < 3 or f[2] not in self.REAL or f[1] in seen:
                 continue
             seen.add(f[1])
-            total, used = self.sys.disk(f[1])
-            out.append(dict(dev=f[0], mnt=f[1].replace("\\040", " "), fs=f[2], total=total, used=used))
+            mnt = unescape_mount(f[1])
+            total, used = self.sys.disk(mnt)
+            out.append(dict(dev=unescape_mount(f[0]), mnt=mnt, fs=f[2], total=total, used=used))
         return out
 
     def scan(self, path):

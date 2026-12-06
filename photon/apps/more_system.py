@@ -81,6 +81,13 @@ SPECIAL = {"@reboot": "when the Pi starts up", "@hourly": "every hour, on the ho
            "@weekly": "every Sunday at midnight", "@monthly": "on the 1st of every month at midnight",
            "@yearly": "every 1st of January at midnight", "@annually": "every 1st of January at midnight"}
 ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\s*=")
+# example lines in the comment header Debian's `crontab -e` writes: not real (switched-off) jobs
+CRON_TEMPLATE_EXAMPLES = {"0 5 * * 1 tar -zcf /var/backups/home.tgz /home/"}
+
+
+def cron_escape(cmd):
+    """cron turns an unescaped % into a newline (the rest goes to stdin): escape the ones that aren't."""
+    return re.sub(r"(?<!\\)%", r"\\%", cmd)
 
 
 def _field_ok(p):
@@ -98,6 +105,8 @@ def parse_cron_line(line):
     body, enabled = s, True
     if s.startswith("#"):
         body, enabled = s.lstrip("#").strip(), False
+        if " ".join(body.split()) in CRON_TEMPLATE_EXAMPLES:
+            return dict(kind="comment", enabled=False, sched="", cmd=s)
     if body.startswith("@"):
         parts = body.split(None, 1)
         if parts[0].lower() in SPECIAL and len(parts) == 2:
@@ -297,7 +306,7 @@ class Cron(App):
                              hint="Use full paths, e.g. /usr/bin/python3 /home/pi/job.py")
         if not cmd or not cmd.strip():
             return
-        self.save(self.lines + ["%s %s" % (sched, cmd.strip())], "Added: runs " + describe_cron(sched))
+        self.save(self.lines + ["%s %s" % (sched, cron_escape(cmd.strip()))], "Added: runs " + describe_cron(sched))
 
     def key(self, k):
         if not self.avail:
@@ -326,8 +335,12 @@ class Cron(App):
             cur = self.lines[it["idx"]]
             new = self.os.prompt("Edit crontab line", cur)
             if new and new.strip() and new != cur:
+                new = new.strip()
+                p = parse_cron_line(new)
+                if p["kind"] == "job" and new.endswith(p["cmd"]):   # cmd is the tail of the line
+                    new = new[: len(new) - len(p["cmd"])] + cron_escape(p["cmd"])
                 lines = list(self.lines)
-                lines[it["idx"]] = new.strip()
+                lines[it["idx"]] = new
                 self.save(lines, "Saved")
         elif it and is_enter(k):
             if it["kind"] == "job":
@@ -588,7 +601,9 @@ class Cleaner(App):
                         n = len([l for l in out.splitlines() if l.startswith("Remv ")])
                         it["size"] = 0
                         it["note"] = "%d package%s" % (n, "" if n == 1 else "s")
-                        m = re.search(r"([\d.,]+)\s*([kMG]B) disk space will be freed", out)
+                        # apt 2.x: "12.3 MB disk space will be freed"; apt 3 (trixie): "Freed space: 12.3 MB"
+                        m = (re.search(r"([\d.,]+)\s*([kMG]B) disk space will be freed", out)
+                             or re.search(r"Freed space:\s*([\d.,]+)\s*([kMG]B)", out))
                         if m:
                             mult = {"kB": 1e3, "MB": 1e6, "GB": 1e9}[m.group(2)]
                             it["size"] = int(float(m.group(1).replace(",", "")) * mult)

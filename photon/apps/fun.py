@@ -482,9 +482,11 @@ class Pong(App):
         if self.bx <= 2 and abs(self.by - self.p1) <= ph / 2 + 0.5 and self.vx < 0:
             self.vx = -self.vx * 1.05
             self.vy += (self.by - self.p1) * 0.25
+            self.bx = 2.0          # back in front of the paddle, so a slow frame can't also score
         if self.bx >= self.W - 3 and abs(self.by - self.p2) <= ph / 2 + 0.5 and self.vx > 0:
             self.vx = -self.vx * 1.05
             self.vy += (self.by - self.p2) * 0.25
+            self.bx = self.W - 3.0
         self.vx = max(-2.2, min(2.2, self.vx))
         if self.bx < 0:
             self.s2 += 1

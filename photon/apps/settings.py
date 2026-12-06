@@ -65,7 +65,8 @@ class GPIO(App):
         if self.tool == "pinctrl":
             rc, out = run(["pinctrl", "get"], timeout=3)
             for line in out.splitlines():
-                m = re.match(r"\s*(\d+):\s*(\w+)\s*(\w*)\s*\|\s*(hi|lo)", line)
+                # inputs: " 4: ip    pu | hi // ..."; outputs: "17: op dl pd | lo // ..."
+                m = re.match(r"\s*(\d+):\s*(\w+)(?:\s+d[hl])?\s*(\w*)\s*\|\s*(hi|lo)", line)
                 if m:
                     st[int(m.group(1))] = dict(func=m.group(2), pull=m.group(3), level=m.group(4) == "hi")
         elif self.tool == "raspi-gpio":

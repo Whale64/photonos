@@ -8,6 +8,7 @@ import os
 import re
 import socket
 import textwrap
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -275,7 +276,7 @@ class TextDoc:
                 for l in textwrap.wrap(text, w) or [""]:
                     out.append((l, "acc"))
                 out.append(((GL.hh if kind == "h1" else GL.h) * min(w, len(text)), "acc" if kind == "h1" else "dim"))
-            elif kind.startswith("h") and len(kind) == 2:
+            elif kind in ("h3", "h4", "h5", "h6"):
                 blank()
                 for l in textwrap.wrap(text, w) or [""]:
                     out.append((l, "acc2"))
@@ -597,16 +598,22 @@ class RemoteAccess(App):
                 if self.os.confirm("SSH server is not installed. Install it now?"):
                     self.os.apt_install(["openssh-server"], title="Installing the SSH server")
             if self.os.confirm("Turn on SSH (now and at every boot)?"):
-                self.os.run_external(self.os.sudo(["systemctl", "enable", "--now", "ssh"]),
-                                     title="Enabling SSH")
-                self.toast("SSH enabled - see the connect instructions", "ok")
+                rc = self.os.run_external(self.os.sudo(["systemctl", "enable", "--now", "ssh"]),
+                                          title="Enabling SSH")
+                if rc == 0:
+                    self.toast("SSH enabled - see the connect instructions", "ok")
+                else:
+                    self.toast("Could not enable SSH (exit %s)" % rc, "err")
             bg(self.load)
         elif k == "d":
             warn = "You are connected over SSH right now! " if os.environ.get("SSH_CONNECTION") else ""
             if self.os.confirm(warn + "Turn off SSH?", danger=True):
-                self.os.run_external(self.os.sudo(["systemctl", "disable", "--now", "ssh"]),
-                                     title="Disabling SSH")
-                self.toast("SSH disabled", "warn")
+                rc = self.os.run_external(self.os.sudo(["systemctl", "disable", "--now", "ssh"]),
+                                          title="Disabling SSH")
+                if rc == 0:
+                    self.toast("SSH disabled", "warn")
+                else:
+                    self.toast("Could not disable SSH (exit %s)" % rc, "err")
             bg(self.load)
         elif k == "f":
             lines = ["When you connect for the first time, your computer shows a",
@@ -716,6 +723,7 @@ class Browser(App):
         self.num = ""
         self._res = None
         self._new = False
+        self._gen = 0
         self._h = 10
         if url:
             self.go(url)
@@ -732,20 +740,22 @@ class Browser(App):
         url = fix_url(url)
         if not url:
             return
-        if push and self.url:
+        if push and self.url and not (self.back and self.back[-1][0] == self.url):
             self.back.append((self.url, self.doc.top if self.doc else 0))
             self.back = self.back[-50:]
+        self._gen += 1
         if url in self.cache:
             self._apply(self.cache[url], top)
             return
         self.loading = url
         self.err = None
-        bg(self._fetch, url, top)
+        bg(self._fetch, url, top, self._gen)
 
-    def _fetch(self, url, top):
+    def _fetch(self, url, top, gen=0):
         try:
             final, ctype, cs, data, trunc = fetch(url, 15)
-            if ctype in ("text/html", "application/xhtml+xml") or (not ctype and b"<html" in data[:2000].lower()):
+            if ctype in ("text/html", "application/xhtml+xml") or (
+                    ctype == "text/plain" and re.search(rb"<(!doctype html|html)", data[:2000], re.I)):
                 base, wtitle = final, ""
                 pu = urllib.parse.urlparse(final)
                 if pu.netloc.endswith("wikipedia.org") and "action=render" in pu.query:
@@ -770,10 +780,12 @@ class Browser(App):
             if not blocks:
                 blocks = [("dim", "(this page has no readable text - it may need JavaScript)", 0)]
             res = dict(url=final, req=url, title=title or final, blocks=blocks, links=links)
-            self._res = (res, top, None)
+            res = (res, top, None)
         except Exception as e:
-            self._res = (None, top, net_error(e))
-        self._new = True
+            res = (None, top, net_error(e))
+        if gen == self._gen:  # ignore pages the user has already navigated away from
+            self._res = res
+            self._new = True
 
     def _apply(self, res, top=0):
         self.url = res["url"]
@@ -1038,6 +1050,7 @@ class News(App):
         self.errs = {}
         self._new = False
         self._h = 10
+        self._save_lock = threading.Lock()
 
     def load(self, url, add=False):
         self.loading.add(url)
@@ -1045,9 +1058,10 @@ class News(App):
         try:
             _, _, _, data, _ = fetch(url, 15, accept="application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
             title, items = parse_feed(data)
-            self.cache[url] = {"t": time.time(), "title": title, "items": items}
+            with self._save_lock:  # several feeds load in parallel; one writer at a time
+                self.cache[url] = {"t": time.time(), "title": title, "items": items}
+                save_json("news_cache.json", self.cache)
             self.errs.pop(url, None)
-            save_json("news_cache.json", self.cache)
             if add:
                 self.feeds.append({"title": title or url, "url": url})
                 save_json("news_feeds.json", self.feeds)

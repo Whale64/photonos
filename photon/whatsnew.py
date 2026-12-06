@@ -10,6 +10,29 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.5.0", "Mouse that works, sharper Web, and a big bug hunt", [
+        "Mouse on the Pi's own screen: gpm refuses to talk to programs when your user doesn't own the "
+        "console, then quietly keeps highlighting text. PhotonOS now notices and reads the mouse itself "
+        "(with its own pointer), so clicks always land and nothing gets highlighted. "
+        "photon --mouse-test shows which way it's using.",
+        "Web: the browser engine and the screen are now drawn without the Pi 3's graphics chip, which "
+        "was leaving blank blocks on pages and crashing.",
+        "Calculator: huge numbers (like factorial(10^7)) no longer freeze PhotonOS.",
+        "Regex tester: a pattern that would run forever is stopped after half a second.",
+        "Files: pasting or renaming never overwrites an existing file, and copying a folder into itself is refused.",
+        "Editor keeps tabs when saving, and the cursor no longer jumps past the line start.",
+        "Wi-Fi: network names with \\ or : work, failures are reported, and the screen no longer freezes "
+        "while disconnecting or starting a hotspot.",
+        "Net Tools: a running ping no longer leaks into other tools; port scans work with IPv6 and "
+        "report unknown hosts. Browser always shows the page you clicked last.",
+        "GPIO can switch output pins back to low. Services can enable services that are switched off. "
+        "Cron jobs with % in them work. Disks shows drives with spaces in their names.",
+        "Updates: test versions (like 2.0.0-rc1) are never offered as newer than the real release.",
+        "Settings can't be wiped by two saves at once, a bad setting no longer crashes PhotonOS, and "
+        "--no-splash no longer turns the splash off for good.",
+        "Plus: AM/PM in every language, Ctrl+arrow keys no longer act like Esc, Pong scoring, Budget "
+        "amounts, Bases hex input, and the timer and countdown inputs.",
+    ]),
     ("1.4.2", "Mouse and Web, take two", [
         "Mouse on the Pi's own screen: the console's mouse library was quietly keeping the clicks and "
         "letting gpm highlight text. PhotonOS now switches that off and reads the mouse itself. "
@@ -180,7 +203,7 @@ def show(shell, since=None, everything=False):
             text, role = item
             cc.put(y, x, text[:ww], A(role))
         lv.sel = lv.top          # scroll as a page, no selection bar
-        lv.draw(inner, 1, 0, body_h, inner.w, row, attr_sb=A("box"))
+        lv.draw(inner, 1, 0, body_h, inner.w, row, attr_sb=A("box"), clickable=False)
         more = len(lv.items) > body_h
         hint = "Up/Down to scroll   " if more else ""
         btn = "  Got it  "

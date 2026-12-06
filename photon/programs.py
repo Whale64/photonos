@@ -167,11 +167,16 @@ def scan(cfg, builtin_names=()):
 
     def add(name, cmd, desc, pause=False, source="catalog", check=True):
         b = _binary(cmd)
-        if not b or b in SKIP_BINARIES or name in hidden:
+        if not b:
+            return
+        # the user's own programs may run anything ("bash ~/backup.sh") and aren't hidden by name
+        if source != "custom" and (b in SKIP_BINARIES or name in hidden):
             return
         if check and not shutil.which(b):
             return
         key = cmd.split()[0] if not cmd.startswith("sudo ") else cmd.split()[1]
+        if source == "custom":
+            key = cmd.strip()          # two scripts both run with bash are different programs
         if key in seen_cmd or name.lower() in seen_name:
             return
         seen_cmd.add(key)

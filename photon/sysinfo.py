@@ -38,8 +38,8 @@ class SysInfo:
     def __init__(self):
         self._cpu_prev = None
         self._net_prev = None
-        self._last = 0.0
-        self._last_ip = 0.0
+        self._last = None       # time.monotonic() of the last update (wall time can jump)
+        self._last_ip = None
         self.cpu = 0.0
         self.cores = []
         self.cpu_hist = deque([0.0] * 120, maxlen=240)
@@ -62,7 +62,7 @@ class SysInfo:
         self.ncpu = os.cpu_count() or 1
         self.is_pi = "raspberry" in self.model.lower()
         self._proc_prev = {}
-        self._proc_t = 0.0
+        self._proc_t = None
         self.update(force=True)
 
     # ------------------------------------------------------------- static
@@ -107,10 +107,10 @@ class SysInfo:
             return 0, 0
 
     def update(self, force=False):
-        now = time.time()
-        if not force and now - self._last < 1.0:
+        now = time.monotonic()
+        if not force and self._last is not None and now - self._last < 1.0:
             return False
-        dt = now - self._last if self._last else 1.0
+        dt = now - self._last if self._last is not None else 1.0
         self._last = now
         self._read_cpu()
         self._read_mem()
@@ -121,7 +121,7 @@ class SysInfo:
         f = read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").strip()
         self.freq = int(f) // 1000 if f.isdigit() else None
         self._read_net(dt)
-        if now - self._last_ip > 15:
+        if self._last_ip is None or now - self._last_ip > 15:
             self._last_ip = now
             self.ip = self._ip()
         return True
@@ -193,8 +193,8 @@ class SysInfo:
     # ------------------------------------------------------------- processes
     def processes(self):
         """Return list of dicts with pid, user, name, cpu, mem, state, cmd."""
-        now = time.time()
-        dt = now - self._proc_t if self._proc_t else 0
+        now = time.monotonic()
+        dt = now - self._proc_t if self._proc_t is not None else 0
         self._proc_t = now
         hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
         page = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
