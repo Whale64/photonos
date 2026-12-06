@@ -179,6 +179,17 @@ class Panel:
                 y += 2
             except Exception:
                 pass
+        # key help for apps without buttons (Web = surf)
+        if self.app == "Web" and y + 4 < H - need_bottom:
+            from .apps.web import KEYS
+            y += 1
+            y = self.section(p, y, "KEYS")
+            for k, what in KEYS:
+                if y >= H - need_bottom:
+                    break
+                p.put(y, 0, k, A("acc"))
+                p.right(y, what[: max(0, w - len(k) - 1)], A("dim"))
+                y += 1
         # busiest programs
         if self.top and y + 3 < H - need_bottom:
             y += 1

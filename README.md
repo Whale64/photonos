@@ -27,7 +27,7 @@ That's it. The installer downloads PhotonOS, adds a `photon` command, and asks i
 - start PhotonOS automatically on the Pi's screen (tty1). This never happens over SSH.
 - turn on console auto-login, so the Pi boots straight into PhotonOS
 - install extras (`mpg123` for Music, `traceroute` for Net Tools, `gpm` for the mouse on the Pi's screen)
-- add support for graphical apps (sway, foot, cage and Xwayland)
+- add support for graphical apps (sway, foot, cage and Xwayland) and the surf web browser
 - switch the console to the crisp Terminus font
 
 Then type `photon` to start it. Other options: `photon --app Monitor`, `photon --no-splash`, `photon --list`.
@@ -74,7 +74,7 @@ or run it without installing: `python3 -m photon` from the folder.
   can't open over SSH or the Raspberry Pi Connect remote shell.
 - **Risky actions ask first** (delete, kill, reboot, shut down), and a crashing app never takes the desktop down.
 
-## 81 apps
+## 82 apps
 
 Plus every terminal program you have installed (on the **Installed** tab) and every graphical app (on the **GUI** tab).
 
@@ -166,8 +166,9 @@ Plus every terminal program you have installed (on the **Installed** tab) and ev
 - **Fire**: demoscene fire effect (also a screensaver)
 - **Aquarium**: relaxing ASCII fish tank (screensaver style)
 
-### GUI (1)
+### GUI (2)
 
+- **Web**: a real web browser with JavaScript (surf, WebKit engine), next to the stats panel
 - **GUI Setup**: adds graphics support and installs light graphical apps (Thonny, Mousepad, mpv, Chromium...)
 
 ### Settings (4)

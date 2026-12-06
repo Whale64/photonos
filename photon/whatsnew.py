@@ -10,6 +10,13 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.3.1", "A real web browser", [
+        "New Web tile on the GUI tab: a full web browser (surf, using the WebKit engine) with "
+        "JavaScript, so modern websites work. It opens next to the stats panel.",
+        "Type an address or just search words (DuckDuckGo). Recent sites are remembered.",
+        "The stats panel lists the browser's keys: Ctrl+G new address, Ctrl+H back, Ctrl+L forward...",
+        "surf is now installed with graphics support. Already set up? Open Web once and it offers to install it.",
+    ]),
     ("1.3.0", "Stats panel next to GUI apps", [
         "GUI apps now open next to a live stats panel on the left (about 17% of the screen): CPU with "
         "a history graph and each core, temperature, RAM, zram and swap, GPU clock and memory, "

@@ -17,7 +17,7 @@ DESKTOP_DIRS = ["/usr/share/applications", "/usr/local/share/applications",
 # launchers that make no sense full-screen on their own
 SKIP_EXEC = {"lxterminal", "xterm", "uxterm", "x-terminal-emulator", "lxsession-logout", "lxpanelctl",
              "pcmanfm-qt", "xdg-open", "lxappearance", "obconf", "openbox", "wayfire", "labwc",
-             "squeekboard", "wf-panel-pi", "nm-connection-editor", "debian-uxterm", "rp-prefapps"}
+             "squeekboard", "wf-panel-pi", "surf", "nm-connection-editor", "debian-uxterm", "rp-prefapps"}
 SKIP_CATEGORIES = {"TerminalEmulator", "Screensaver", "DesktopSettings", "X-XFCE-SettingsDialog"}
 
 
