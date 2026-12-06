@@ -66,24 +66,106 @@ or run it without installing: `python3 -m photon` from the folder.
   away. Press `+` to add any command as a tile, or `-` to remove one.
 - **Risky actions ask first** (delete, kill, reboot, shut down), and a crashing app never takes the desktop down.
 
-## 38 apps
+## 79 apps
 
-| System | Network | Tools | Fun |
-|---|---|---|---|
-| **Monitor**: CPU cores, RAM, temperature and network graphs | **Network**: interfaces, IPs, gateway, DNS, public IP, traffic | **Files**: file manager with preview, copy/cut/paste, rename, delete | **Snake** |
-| **Processes**: sort, filter, kill | **Wi-Fi**: scan, connect, disconnect, **hotspot** (nmcli) | **Editor**: line numbers, find, goto, undo, auto-indent, sudo save | **Blocks**: falling blocks with ghost piece, hold, levels |
-| **Pi Info**: clocks, voltages, GPU memory, **under-voltage and throttle check** | **Net Tools**: ping with latency graph, DNS, port scan, LAN neighbours, traceroute | **Terminal**: drop to bash, type `exit` to come back | **Mines**: 3 difficulties, best times |
-| **GPIO**: live 40-pin header, toggle pins, pull-ups | **Weather**: current conditions plus a 3-day forecast (wttr.in) | **Calculator**: scientific, variables, history, hex/bin | **Pong** vs CPU |
-| **Services**: start, stop, restart, enable systemd units | **Speed Test**: ping, download and upload | **Converter**: 9 kinds of units | **Tic-Tac-Toe**: an AI you can't beat |
-| **Logs**: journalctl with follow, priority and kernel filters | | **Notes**: markdown notes | **Life**: Conway's Game of Life, double resolution |
-| **Disks**: filesystems plus a folder-size analyzer | | **Todo**: priorities, progress bar | **Typing Test**: WPM and accuracy |
-| **Packages**: apt search, install, remove, upgrade, plus suggested tools | | **Calendar**: events and upcoming list | **Matrix**, **Starfield**, **Pipes** screensavers |
-| **Power**: lock, reboot, shut down, exit | | **Clock**: big clock, world time, stopwatch, timer, pomodoro | **Fortune** |
-| | | **Passwords**: generator with entropy meter, passphrases | |
-| | | **Music**: plays MP3/WAV, with a visualizer | |
+Plus every terminal program you have installed, on the **Installed** tab.
+
+### System (17)
+
+- **Monitor**: live CPU, memory, thermal and network dashboard
+- **Processes**: sortable process list, kill and inspect
+- **Pi Info**: hardware, clocks, voltages, throttling and firmware
+- **GPIO**: live 40-pin header: read and toggle pins
+- **Services**: systemd units: start, stop, restart, enable
+- **Logs**: journalctl viewer with filters and follow mode
+- **Disks**: mounted filesystems and folder size analyzer
+- **Packages**: apt: search, install, remove, update and upgrade
+- **Power**: lock, reboot, shut down or exit to shell
+- **Cron**: schedule commands to run automatically
+- **Users**: user accounts, groups and who is logged in
+- **Cleaner**: free up SD card space: caches, logs, trash
+- **Boot Time**: what makes your Pi slow to start up
+- **Hardware**: USB, I2C, SPI, cameras, storage and CPU details
+- **Audio**: volume, mute and a speaker test (ALSA)
+- **Benchmark**: test CPU, memory and SD card speed
+- **Bluetooth**: scan, pair and connect Bluetooth devices
+
+### Network (10)
+
+- **Network**: interfaces, addresses, routes, DNS and traffic
+- **Wi-Fi**: scan, connect, disconnect and hotspot via nmcli
+- **Net Tools**: ping, DNS lookup, port scan, LAN neighbours
+- **Weather**: current conditions and 3-day forecast (wttr.in)
+- **Speed Test**: measure ping, download and upload speed
+- **Ports**: which programs are listening on network ports
+- **Remote Access**: control this Pi from another computer via SSH
+- **Browser**: A tiny text web browser
+- **News**: read RSS news feeds
+- **Wiki**: search and read Wikipedia
+
+### Tools (25)
+
+- **Files**: file manager with preview, copy, move, rename
+- **Editor**: text editor with search, undo and line numbers
+- **Terminal**: drop to a full bash shell (type exit to return)
+- **Calculator**: scientific calculator with history and variables
+- **Converter**: unit converter: length, mass, data, temp and more
+- **Notes**: markdown notes, opened in the Editor
+- **Todo**: tasks with priorities, persisted between sessions
+- **Calendar**: month view with events and reminders
+- **Clock**: big clock, world time, stopwatch, timer, pomodoro
+- **Passwords**: strong password and passphrase generator
+- **Music**: play MP3/WAV from ~/Music with a visualizer
+- **Hex View**: browse any file as hex + ASCII, goto and search
+- **Bases**: number base converter with a clickable bit grid
+- **Encoder**: base64, URL, hex, ROT13 and hashes as you type
+- **Regex**: test regular expressions with live highlighting
+- **Journal**: A private diary: one page per day, searchable
+- **Habits**: track daily habits, streaks and 4-week history
+- **Budget**: log income and spending, monthly totals by category
+- **Contacts**: address book with names, phones, emails and notes
+- **Countdown**: days until birthdays, trips and other events
+- **Flashcards**: make decks of cards and quiz yourself
+- **Morse**: translate text to Morse code and back, live
+- **Dice**: roll dice (2d6+3), flip coins, pick from a list
+- **Char Table**: ASCII table plus box-drawing and block glyphs
+- **Colors**: theme colours and the terminal's colour palette
+
+### Fun (24)
+
+- **Snake**: classic snake. Eat, grow, don't bite yourself
+- **Blocks**: falling blocks puzzle with ghost piece and levels
+- **Mines**: find the mines without blowing up
+- **Pong**: paddle duel against the CPU. First to 7
+- **Tic-Tac-Toe**: beat the unbeatable AI, or play a friend
+- **Life**: conway's Game of Life in double resolution
+- **Typing Test**: how fast can you type? 30 second WPM test
+- **Matrix**: digital rain (also a screensaver)
+- **Starfield**: warp through space (also a screensaver)
+- **Pipes**: retro growing pipes screensaver
+- **Fortune**: quotes, facts and nerdy wisdom
+- **Sudoku**: number placement puzzle with three difficulties
+- **Hangman**: guess the word letter by letter before you hang
+- **Bricks**: brick breaker: bounce the ball, clear the wall
+- **Four in a Row**: drop discs, connect four. Versus CPU or a friend
+- **Memory**: flip cards and find all the matching pairs
+- **Maze**: find your way out of a random maze
+- **Dodge**: dodge the falling blocks. It only gets faster
+- **Reaction**: how fast are your reflexes? Average of 5 tries
+- **Scramble**: unscramble as many words as you can in 90 seconds
+- **Guess**: guess the secret number with hot/cold clues
+- **RPS**: rock, paper, scissors vs a CPU that learns you
+- **Fire**: demoscene fire effect (also a screensaver)
+- **Aquarium**: relaxing ASCII fish tank (screensaver style)
+
+### Settings (3)
+
+- **Settings**: themes, clock, screensaver, autostart and more
+- **About**: photonOS and system summary
+- **Updater**: check GitHub for a new PhotonOS release and install it
 
 Under **Settings** you'll find 8 themes (Photon, Synthwave, Amber, Matrix, Glacier, Crimson, Forest, Mono) with a live
-preview, plus settings for glyphs, the 12/24h clock, °C/°F, the screensaver, the boot splash, autostart, the console
+preview, plus settings for glyphs, the 12/24h clock, °C/°F, the screensaver (Starfield, Matrix, Pipes, Fire, Aquarium, Clock), the boot splash, update checks, autostart, the console
 font, raspi-config and the timezone. **About** shows a neofetch-style system summary.
 
 ## Keys

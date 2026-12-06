@@ -208,7 +208,7 @@ class Settings(App):
             ("Temperature", cfg["temp_unit"], "cycle", ("temp_unit", ["C", "F"])),
             ("Your name", cfg["username"] or os.environ.get("USER", ""), "text", "username"),
             ("Weather city", cfg["weather_city"] or "(auto)", "text", "weather_city"),
-            ("Screensaver", cfg["screensaver"], "cycle", ("screensaver", ["Starfield", "Matrix", "Pipes", "Clock", "Off"])),
+            ("Screensaver", cfg["screensaver"], "cycle", ("screensaver", ["Starfield", "Matrix", "Pipes", "Fire", "Aquarium", "Clock", "Off"])),
             ("Saver after", "%d min" % cfg["saver_minutes"], "cycle", ("saver_minutes", [1, 2, 5, 10, 15, 30, 60])),
             ("Boot splash", "on" if cfg["splash"] else "off", "bool", "splash"),
             ("Home sidebar", "on" if cfg["show_sidebar"] else "off", "bool", "show_sidebar"),

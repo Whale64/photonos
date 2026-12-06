@@ -293,9 +293,11 @@ class Shell:
             cls = self.find_app(cls)
             if cls is None:
                 return None
-        if cls.singleton and not kw:
+        if cls.singleton:
             for t in self.tasks:
-                if type(t) is cls:
+                if type(t) is cls and (not kw or hasattr(t, "reopen")):
+                    if kw:
+                        self.safe(lambda: t.reopen(**kw))   # e.g. Browser: go to a new url in the same window
                     self.focus(t)
                     return t
         try:
@@ -1294,8 +1296,13 @@ class Shell:
         if name in (None, "Off"):
             name = "Clock"
         from .apps import fun
-        cls = {"Starfield": fun.Starfield, "Matrix": fun.Matrix, "Clock": fun.LockClock,
-               "Pipes": fun.Pipes}.get(name, fun.LockClock)
+        savers = {"Starfield": fun.Starfield, "Matrix": fun.Matrix, "Clock": fun.LockClock, "Pipes": fun.Pipes}
+        try:
+            from .apps import more_fun
+            savers.update(Fire=more_fun.Fire, Aquarium=more_fun.Aquarium)
+        except Exception:
+            pass
+        cls = savers.get(name, fun.LockClock)
         saver = cls(self)
         saver.saver_mode = True
         while True:
