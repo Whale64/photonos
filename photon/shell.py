@@ -4,6 +4,8 @@ import datetime
 import os
 import random
 import subprocess
+import sys
+import threading
 import time
 import traceback
 
@@ -12,7 +14,7 @@ from .core import (GL, HITS, KEY_ESC, LOGO, Canvas, Config, LineEdit, ListView, 
                    ctrl, data_path, draw_big, fmt_bytes, fmt_dur, is_back, is_char, is_enter)
 from .sysinfo import SysInfo
 
-CATS = ["Favorites", "All", "System", "Network", "Tools", "Fun", "Settings"]
+CATS = ["Favorites", "All", "System", "Network", "Tools", "Fun", "Installed", "Settings"]
 
 TIPS = [
     "Press / or Ctrl+P to search everything.",
@@ -44,7 +46,11 @@ class Shell:
         self.cfg = Config()
         self.theme = Theme()
         self.sys = SysInfo()
-        self.registry = apps.REGISTRY
+        self.base_registry = list(apps.REGISTRY)
+        self.programs = []
+        self.registry = list(self.base_registry)
+        self.update_available = None
+        self._scan_lock = threading.Lock()
         self.tasks = []
         self.current = None
         self.toasts = []
@@ -67,6 +73,95 @@ class Shell:
             pass
         self.apply_look()
         self.set_mouse()
+        self.rescan_programs()
+        self.auto_update_check()
+
+    # ------------------------------------------------------------- installed programs
+    def rescan_programs(self, wait=False):
+        """Find installed terminal programs (in the background unless wait=True)."""
+        def work():
+            from . import programs
+            if not self._scan_lock.acquire(blocking=wait):
+                return []
+            try:
+                before = {a.name for a in self.programs}
+                progs = programs.scan(self.cfg.data, [a.name for a in self.base_registry])
+                self.programs = progs
+                self.registry = self.base_registry + progs
+                self.dirty = True
+                return [a.name for a in progs if a.name not in before]
+            except Exception as e:
+                self.report(e, "program scan")
+                return []
+            finally:
+                self._scan_lock.release()
+        if wait:
+            return work()
+        threading.Thread(target=work, daemon=True).start()
+        return []
+
+    def add_program(self):
+        name = self.prompt("Add a program to Home - name", hint="e.g. My Script")
+        if not name:
+            return
+        cmd = self.prompt("Command to run for " + name, hint="e.g. htop   or   python3 ~/bot.py")
+        if not cmd:
+            return
+        pause = self.confirm("Wait for Enter after it finishes? (for programs that print and exit)")
+        custom = [c for c in (self.cfg["custom_apps"] or []) if c.get("name") != name]
+        custom.append({"name": name, "cmd": cmd, "pause": pause})
+        self.cfg["custom_apps"] = custom
+        self.rescan_programs(wait=True)
+        self.cat = CATS.index("Installed")
+        self.hsel = self.htop = 0
+        self.toast("Added %s to Installed" % name, "ok")
+
+    def remove_program(self, cls):
+        if getattr(cls, "source", "") == "custom":
+            if not self.confirm("Remove %s from Home?" % cls.name):
+                return
+            self.cfg["custom_apps"] = [c for c in (self.cfg["custom_apps"] or []) if c.get("name") != cls.name]
+        else:
+            if not self.confirm("Hide %s from Home? (the program stays installed)" % cls.name):
+                return
+            self.cfg["hidden_programs"] = list(self.cfg["hidden_programs"] or []) + [cls.name]
+        self.rescan_programs(wait=True)
+        self.toast("Removed %s" % cls.name)
+
+    # ------------------------------------------------------------- updates
+    def auto_update_check(self):
+        if not self.cfg["auto_update"]:
+            return
+        if time.time() - (self.cfg["last_update_check"] or 0) < 6 * 3600:
+            latest = self.cfg["latest_seen"]
+            from .apps import updater
+            if latest and updater.is_newer(latest, core.VERSION):
+                self.update_available = latest
+            return
+
+        def work():
+            from .apps import updater
+            rels, err = updater.fetch_releases()
+            self.cfg.data["last_update_check"] = time.time()
+            if rels:
+                latest = rels[0]["tag"]
+                self.cfg.data["latest_seen"] = latest
+                if updater.is_newer(latest, core.VERSION):
+                    self.update_available = latest
+                    self.toast("PhotonOS %s is available - open Updater" % latest, "ok", 8)
+            self.cfg.save()
+        threading.Thread(target=work, daemon=True).start()
+
+    def restart(self):
+        """Re-launch PhotonOS in place (after an update)."""
+        import photon
+        root = os.path.dirname(os.path.dirname(os.path.abspath(photon.__file__)))
+        for t in list(self.tasks):
+            self.safe(t.on_close)
+        curses.endwin()
+        env = dict(os.environ)
+        env["PYTHONPATH"] = root + (":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        os.execvpe(sys.executable, [sys.executable, "-m", "photon", "--no-splash"], env)
 
     def set_mouse(self):
         try:
@@ -268,6 +363,7 @@ class Shell:
         curses.reset_prog_mode()
         self.scr.refresh()
         curses.raw()
+        self.rescan_programs()  # something may have been installed or removed
         try:
             curses.curs_set(0)
         except curses.error:
@@ -499,8 +595,13 @@ class Shell:
         running = {type(t) for t in self.tasks}
         tw, th = (18, 6) if (gh >= 12 and gw >= 40) else (14, 5)
         if not apps:
-            main.center(gy + 2, "No favorites yet.", A("hi"))
-            main.center(gy + 4, "Go to the All tab, select an app and press * to pin it here.", A("dim"))
+            if CATS[self.cat] == "Installed":
+                main.center(gy + 2, "No terminal programs found yet.", A("hi"))
+                main.center(gy + 4, "Install some with the Packages app (try the Recommended list),", A("dim"))
+                main.center(gy + 5, "or press + to add any command as a Home app.", A("dim"))
+            else:
+                main.center(gy + 2, "No favorites yet.", A("hi"))
+                main.center(gy + 4, "Go to the All tab, select an app and press * to pin it here.", A("dim"))
             if sw:
                 self._sidebar(c.sub(0, c.w - sw, c.h, sw))
             return
@@ -536,6 +637,8 @@ class Shell:
                 main.put(ty, tx + tw - 3, GL.bullet, A("ok"))
             if CATS[self.cat] != "Favorites" and app.name in self.cfg["favorites"]:
                 main.put(ty, tx + 2, GL.star, A("warn"))
+            if app.name == "Updater" and self.update_available:
+                main.put(ty, tx + tw - 7, " NEW ", A("inv2"))
             main.hit(ty, tx, th, tw, ("tile", i))
         total_rows = (len(apps) + cols - 1) // cols
         if total_rows > rows:
@@ -662,12 +765,19 @@ class Shell:
             self.help()
         elif k == "/":
             self.palette()
-        elif is_char(k) and k in "1234567":
+        elif is_char(k) and k in "12345678":
             self.cat = int(k) - 1
             self.hsel = self.htop = 0
         elif k == "*":
             if apps:
                 self.toggle_favorite(apps[self.hsel])
+        elif k == "+":
+            self.add_program()
+        elif k == "-":
+            if apps and getattr(apps[self.hsel], "external", False):
+                self.remove_program(apps[self.hsel])
+            elif apps:
+                self.toast("Only Installed programs can be removed from Home", "warn")
         elif is_char(k) and k.isalpha():
             self.palette(k)
         elif k == KEY_ESC:
@@ -824,6 +934,9 @@ class Shell:
             ("Screensaver now", "Fun", ("saver", None)),
             ("Help / keyboard shortcuts", "Help", ("help", None)),
             ("Welcome tour", "Help", ("tour", None)),
+            ("Add a program to Home", "Installed", ("addprog", None)),
+            ("Rescan installed programs", "Installed", ("rescan", None)),
+            ("Restart PhotonOS", "Power", ("restart", None)),
             ("Toggle mouse", "Look", ("mouse", None)),
         ]
         for t in self.tasks:
@@ -916,6 +1029,13 @@ class Shell:
             self.help()
         elif kind == "tour":
             self.welcome()
+        elif kind == "addprog":
+            self.add_program()
+        elif kind == "rescan":
+            new = self.rescan_programs(wait=True)
+            self.toast("Found %d programs%s" % (len(self.programs), (" (%d new)" % len(new)) if new else ""), "ok")
+        elif kind == "restart":
+            self.restart()
         elif kind == "mouse":
             self.cfg["mouse"] = not self.cfg["mouse"]
             self.set_mouse()
@@ -971,8 +1091,10 @@ class Shell:
                 "HOME SCREEN",
                 "  Arrow keys     move between apps",
                 "  Enter          open the selected app",
-                "  Tab / 1-7      switch category (Favorites, All, ...)",
+                "  Tab / 1-8      switch category (Favorites, All, ...)",
                 "  *              pin / unpin the app in Favorites",
+                "  +              add any command as a Home app",
+                "  -              remove an Installed program from Home",
                 "  Start typing   search for an app by name",
                 "",
             ]

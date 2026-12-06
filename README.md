@@ -31,7 +31,10 @@ That's it. The installer downloads PhotonOS, adds a `photon` command, and asks i
 
 Then type `photon` to start it. Other options: `photon --app Monitor`, `photon --no-splash`, `photon --list`.
 
-**Update:** run the same one-liner again. Your settings, notes and todos are kept.
+**Update:** open the **Updater** app (Settings tab). It checks GitHub for new releases, shows what's new, and installs
+an update with one key, then restarts PhotonOS. PhotonOS also checks a few times a day on its own and puts a **NEW**
+badge on the Updater tile when there's an update (turn this off under Settings → Update checks). Running the one-liner
+again works too. Your settings, notes and todos are always kept.
 
 **Uninstall:** `curl -fsSL https://raw.githubusercontent.com/Whale64/photonos/main/uninstall.sh | bash`
 
@@ -58,6 +61,9 @@ or run it without installing: `python3 -m photon` from the folder.
 - **The bottom bar always shows the keys** for the current screen.
 - **Plain-English settings**: each setting is explained as you select it. "Reset all settings" undoes any mess.
 - **Pre-filled text boxes are selected**, so you can just type to replace them.
+- **Your programs show up on Home**: the **Installed** tab lists terminal programs that are on your Pi (htop, vim,
+  mc, ranger, cmus, nethack and about 40 more). Anything you install from the Packages app gets its own tile right
+  away. Press `+` to add any command as a tile, or `-` to remove one.
 - **Risky actions ask first** (delete, kill, reboot, shut down), and a crashing app never takes the desktop down.
 
 ## 38 apps
@@ -90,8 +96,9 @@ font, raspi-config and the timezone. **About** shows a neofetch-style system sum
 | `Ctrl+Q` / `F10` | Close the current app (on Home: exit PhotonOS) |
 | `Ctrl+L` | Lock screen |
 | `F1` | Help |
-| Home: arrows / `hjkl`, `Tab`, `1`–`7` | Move between tiles, switch categories |
+| Home: arrows / `hjkl`, `Tab`, `1`–`8` | Move between tiles, switch categories |
 | Home: `*` | Pin / unpin the app in Favorites |
+| Home: `+` / `-` | Add a program as a tile / remove one from the Installed tab |
 | Home: start typing | Quick-launch search |
 | Mouse | Click to select, click again to open, wheel to scroll |
 
@@ -128,4 +135,4 @@ class Hello(App):
         return False
 ```
 
-Then add `hello.Hello` to `REGISTRY` in `photon/apps/__init__.py`.
+Then add `"hello"` to `PACKS` in `photon/apps/__init__.py` and put `APPS = [Hello]` at the bottom of your file.

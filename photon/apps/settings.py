@@ -213,6 +213,7 @@ class Settings(App):
             ("Boot splash", "on" if cfg["splash"] else "off", "bool", "splash"),
             ("Home sidebar", "on" if cfg["show_sidebar"] else "off", "bool", "show_sidebar"),
             ("Mouse", "on" if cfg["mouse"] else "off", "bool", "mouse"),
+            ("Update checks", "on" if cfg["auto_update"] else "off", "bool", "auto_update"),
             ("Autostart on tty1", "on" if autostart_enabled() else "off", "auto", None),
             ("Console font", "configure...", "run", ["dpkg-reconfigure", "console-setup"]),
             ("raspi-config", "open...", "run", ["raspi-config"]),
@@ -233,8 +234,9 @@ class Settings(App):
         "Boot splash": "The short PhotonOS logo animation at start-up.",
         "Home sidebar": "System stats panel on the right of Home (wide screens).",
         "Mouse": "Click and scroll. Turn off to select text with the mouse over SSH.",
+        "Update checks": "Look for a new PhotonOS release on GitHub a few times a day (open Updater to install).",
         "Autostart on tty1": "Open PhotonOS automatically on the Pi's own screen at boot.",
-        "Console font": "Pick a clearer font for the Pi's screen (Terminus recommended).",
+        "Console font": "Font for the Pi's own HDMI screen only (Terminus recommended). SSH/browser use their own font.",
         "raspi-config": "The official Raspberry Pi setup tool.",
         "Timezone": "Set your local time zone.",
         "Welcome tour": "Run the first-start setup again.",
@@ -336,8 +338,12 @@ class Settings(App):
             q.put(14 + i, 0, l[: q.w], A("acc"))
         q.put(18, 0, "colors: %s" % ("256" if self.A.rich else "8 (console)"), A("dim"))
         q.put(19, 0, "glyphs: %s" % GL.mode, A("dim"))
-        q.put(20, 0, "Tip: install the Terminus font via", A("dim"))
-        q.put(21, 0, "'Console font' for crisper text.", A("dim"))
+        if os.environ.get("TERM") == "linux":   # the font only applies to the Pi's own screen
+            q.put(20, 0, "Tip: pick the Terminus font in", A("dim"))
+            q.put(21, 0, "'Console font' for crisper text.", A("dim"))
+        else:
+            q.put(20, 0, "Text size: use your terminal's or", A("dim"))
+            q.put(21, 0, "browser's zoom (Ctrl + / Ctrl -).", A("dim"))
 
 
 # =========================================================================== About

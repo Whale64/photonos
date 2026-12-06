@@ -1,4 +1,10 @@
-"""App registry. Order here is the order on the home screen."""
+"""App registry. Order here is the order on the home screen.
+
+Extra app packs (more_*.py) each expose APPS = [...]; they are appended automatically,
+and a pack that fails to import is skipped so one bad file never breaks the desktop.
+"""
+import importlib
+
 from . import fun, net, settings, system, tools
 
 REGISTRY = [
@@ -16,3 +22,20 @@ REGISTRY = [
     # Settings
     settings.Settings, settings.About,
 ]
+
+PACKS = ["more_system", "more_net", "more_tools", "more_fun", "updater"]
+PACK_ERRORS = {}
+
+for _name in PACKS:
+    try:
+        _mod = importlib.import_module("." + _name, __name__)
+        REGISTRY.extend(getattr(_mod, "APPS", []))
+    except ImportError as _e:
+        if getattr(_e, "name", "") != __name__ + "." + _name:
+            PACK_ERRORS[_name] = repr(_e)
+    except Exception as _e:  # a broken pack must not take the desktop down
+        PACK_ERRORS[_name] = repr(_e)
+
+# keep categories grouped on the "All" tab
+_ORDER = ["System", "Network", "Tools", "Fun", "Settings"]
+REGISTRY.sort(key=lambda a: _ORDER.index(a.cat) if a.cat in _ORDER else len(_ORDER))

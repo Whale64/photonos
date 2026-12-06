@@ -705,7 +705,7 @@ class Packages(App, FilterMixin):
     cat = "System"
     desc = "apt: search, install, remove, update and upgrade"
     interval = 1.0
-    hints = (("Tab", "View"), ("Enter", "Install/Remove"), ("S", "Search"), ("u", "Update"), ("U", "Upgrade"))
+    hints = (("Tab", "View"), ("Enter", "Install/Remove"), ("S", "Search"), ("u", "Refresh lists"), ("U", "Upgrade all"))
     VIEWS = ["Recommended", "Search", "Installed"]
 
     def __init__(self, os_):
@@ -782,12 +782,18 @@ class Packages(App, FilterMixin):
             self.os.run_external(self.os.sudo(["apt", "autoremove"]))
             bg(self.load_installed)
         elif is_enter(k) and self.lv.current:
+            from .. import programs
             name = self.lv.current[0]
             if name in self.installed:
                 if self.os.confirm("Remove %s?" % name, danger=True):
                     self.os.run_external(self.os.sudo(["apt", "remove", name]))
+                    programs.forget_package(name)
+                    self.os.rescan_programs(wait=True)
             else:
                 self.os.run_external(self.os.sudo(["apt", "install", name]))
+                if programs.note_installed(name):
+                    self.os.rescan_programs(wait=True)
+                    self.os.toast("%s is on your Home screen (Installed tab)" % name, "ok", 5)
             bg(self.load_installed)
         else:
             return self.lv.key(k)

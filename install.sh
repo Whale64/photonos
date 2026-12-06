@@ -5,8 +5,13 @@ set -euo pipefail
 PREFIX=/opt/photonos
 BIN=/usr/local/bin/photon
 REPO_TARBALL="https://github.com/Whale64/photonos/archive/refs/heads/main.tar.gz"
-YES=0
-[[ "${1:-}" == "-y" ]] && YES=1
+YES=0; UPDATE=0
+for arg in "$@"; do
+    case "$arg" in
+        -y|--yes) YES=1 ;;
+        --update) UPDATE=1 ;;   # used by the Updater app: install files only, no questions
+    esac
+done
 
 # Running from a checkout? Otherwise (e.g. `curl ... | bash`) download the latest code first.
 SRC=""
@@ -33,7 +38,8 @@ ask() {  # ask "question" -> returns 0 for yes
 }
 SUDO=""; [[ $EUID -ne 0 ]] && SUDO="sudo"
 TARGET_USER="${SUDO_USER:-${USER:-$(id -un)}}"
-TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+TARGET_HOME="$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6 || true)"
+TARGET_HOME="${TARGET_HOME:-$HOME}"
 
 cat <<'LOGO'
 
@@ -61,6 +67,10 @@ exec python3 -m photon "\$@"
 SH
 $SUDO chmod 755 "$BIN"
 c "Installed PhotonOS $(PYTHONPATH=$PREFIX python3 -c 'import photon; print(photon.VERSION)') - run 'photon' to start"
+if [[ $UPDATE == 1 ]]; then
+    c "Update complete. Your settings and data were kept."
+    exit 0
+fi
 
 echo
 if ask "Start PhotonOS automatically when you log in on the Pi's screen (tty1)?"; then
