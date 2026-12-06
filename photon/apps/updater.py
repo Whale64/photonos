@@ -15,6 +15,7 @@ from .system import bg
 
 API = "https://api.github.com/repos/%s/releases?per_page=15" % core.REPO
 MAIN_TARBALL = "https://github.com/%s/archive/refs/heads/main.tar.gz" % core.REPO
+TAGS_API = "https://api.github.com/repos/%s/tags?per_page=15" % core.REPO
 UA = {"User-Agent": "PhotonOS-Updater", "Accept": "application/vnd.github+json"}
 
 
@@ -27,8 +28,38 @@ def is_newer(tag, current):
     return parse_version(tag) > parse_version(current)
 
 
+def _get_json(url, timeout):
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
 def fetch_releases(timeout=10):
-    """Returns (releases, error). releases is newest-first, drafts removed."""
+    """Returns (releases, error). releases is newest-first, drafts removed. Version tags (v1.2.3)
+    without a GitHub Release count too, with their notes taken from the What's new list."""
+    rels, err = _fetch_releases(timeout)
+    if err:
+        return rels, err
+    try:
+        tags = _get_json(TAGS_API, timeout)
+    except Exception:
+        return rels, None
+    have = {r["tag"] for r in rels}
+    from .. import whatsnew
+    notes = {v: (title, items) for v, title, items in whatsnew.RELEASES}
+    for t in tags if isinstance(tags, list) else []:
+        tag = t.get("name", "")
+        if tag in have or not re.match(r"^v?\d+\.\d+", tag):
+            continue
+        title, items = notes.get(tag.lstrip("v"), ("", []))
+        rels.append(dict(tag=tag, name=("%s  %s" % (tag, title)).strip(), body="\n".join("- " + i for i in items),
+                         date="", tarball=t.get("tarball_url"), pre=False,
+                         url="https://github.com/%s/tree/%s" % (core.REPO, tag)))
+    rels.sort(key=lambda r: parse_version(r["tag"]), reverse=True)
+    return rels, None
+
+
+def _fetch_releases(timeout=10):
     try:
         req = urllib.request.Request(API, headers=UA)
         with urllib.request.urlopen(req, timeout=timeout) as r:
