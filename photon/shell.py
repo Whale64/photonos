@@ -168,6 +168,7 @@ class Shell:
         for t in list(self.tasks):
             self.safe(t.on_close)
         curses.endwin()
+        core.reset_console_palette()
         boot = "import sys; sys.path.insert(0, %r); from photon.shell import start; start()" % root
         os.execv(sys.executable, [sys.executable, "-c", boot, "--no-splash"])
 
@@ -356,6 +357,7 @@ class Shell:
         """Temporarily leave curses and run a command on the real terminal."""
         curses.def_prog_mode()
         curses.endwin()
+        core.reset_console_palette()        # other programs get the normal console colours
         rc = None
         try:
             print("\033[2J\033[H\033[1;36m◆ PhotonOS\033[0m  %s\n" % (title or (cmd if isinstance(cmd, str) else " ".join(cmd))))
@@ -372,6 +374,8 @@ class Shell:
                 pass
         curses.reset_prog_mode()
         curses.raw()
+        if self.theme.vt:
+            self.apply_look()                # put the theme's colours back
         self.repaint()
         self.rescan_programs()  # something may have been installed or removed
         self.dirty = True
@@ -1551,4 +1555,6 @@ def start():
         pass
     except KeyboardInterrupt:
         pass
+    finally:
+        core.reset_console_palette()     # leave the console with its normal colours
     print("\033[36m◆ PhotonOS\033[0m session ended. Type 'photon' to return.")

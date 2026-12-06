@@ -2,9 +2,10 @@
 import curses
 import json
 import os
+import sys
 import time
 
-VERSION = "1.3.4"
+VERSION = "1.3.5"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")
@@ -107,6 +108,48 @@ THEMES = {
     "Mono":      dict(bg=232, fg=250, dim=240, acc=255, acc2=248, box=238, bar=236, ok=255, warn=250, err=255, a8=W, b8=W, bar8=B),
 }
 
+def xterm_rgb(n):
+    """RGB hex for an xterm-256 colour number."""
+    if n < 16:
+        base = ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0",
+                "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"]
+        return base[n]
+    if n >= 232:
+        v = 8 + 10 * (n - 232)
+        return "%02x%02x%02x" % (v, v, v)
+    n -= 16
+    lv = [0, 95, 135, 175, 215, 255]
+    return "%02x%02x%02x" % (lv[n // 36], lv[(n // 6) % 6], lv[n % 6])
+
+
+def on_vt():
+    """True on a real Linux virtual console (the Pi's own screen), whose 16 colours can be redefined."""
+    if os.environ.get("TERM") != "linux":
+        return False
+    try:
+        import re
+        return bool(re.match(r"^/dev/tty\d+$", os.ttyname(sys.__stdout__.fileno())))
+    except (OSError, AttributeError, ValueError):
+        return False
+
+
+def console_palette(t):
+    """The 16 console colours, redefined so the 8-colour roles show the theme's real colours.
+    Slots: 0 bg, 1 err, 2 ok, 3 warn, 4 bar, 5 acc2, 6 acc, 7 fg; 8-15 are what bold (bright) gives."""
+    slots = [t["bg"], t["err"], t["ok"], t["warn"], t["bar"], t["acc2"], t["acc"], t["fg"],
+             t["dim"], t["err"], t["ok"], t["warn"], t["box"], t["acc2"], t["acc"], 231]
+    return "".join("\033]P%X%s" % (i, xterm_rgb(c)) for i, c in enumerate(slots))
+
+
+def reset_console_palette():
+    if on_vt():
+        try:
+            sys.__stdout__.write("\033]R")
+            sys.__stdout__.flush()
+        except (OSError, ValueError):
+            pass
+
+
 ROLES = ["norm", "dim", "acc", "acc2", "ok", "warn", "err", "sel", "bar", "barhi",
          "box", "title", "input", "selbar", "hi", "inv2"]
 
@@ -116,6 +159,7 @@ class Theme:
         self.pairs = {}
         self.name = "Photon"
         self.rich = False
+        self.vt = False
 
     def apply(self, name):
         if name not in THEMES:
@@ -138,6 +182,25 @@ class Theme:
                 "box": (t["box"], t["bg"], 0), "title": (t["acc2"], t["bg"], BOLD),
                 "input": (t["fg"], t["bar"], 0), "selbar": (t["bg"], t["acc2"], BOLD),
                 "hi": (231, t["bg"], BOLD), "inv2": (t["bg"], t["acc2"], BOLD),
+            }
+        elif on_vt():
+            # The Pi's own screen: load the theme's real colours into the console palette (see
+            # console_palette) and use the same roles as the 256-colour version. Bold picks slots 8-15.
+            try:
+                sys.__stdout__.write(console_palette(t))
+                sys.__stdout__.flush()
+            except (OSError, ValueError):
+                pass
+            self.vt = True
+            spec = {
+                "norm": (W, B, 0), "dim": (B, B, BOLD),
+                "acc": (C, B, BOLD), "acc2": (M, B, BOLD),
+                "ok": (G_, B, BOLD), "warn": (Y, B, BOLD),
+                "err": (R, B, BOLD), "sel": (B, C, 0),
+                "bar": (W, BL, 0), "barhi": (C, BL, BOLD),
+                "box": (BL, B, BOLD), "title": (M, B, BOLD),
+                "input": (W, BL, 0), "selbar": (B, M, 0),
+                "hi": (W, B, BOLD), "inv2": (B, M, 0),
             }
         else:
             a, b, br = t["a8"], t["b8"], t["bar8"]

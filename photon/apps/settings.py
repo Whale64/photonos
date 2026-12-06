@@ -247,7 +247,7 @@ class Settings(App):
         ]
 
     DESCRIPTIONS = {
-        "Theme": "Colour scheme for the whole desktop. Tip: Glacier looks great over Raspberry Pi Connect and SSH.",
+        "Theme": "Colour scheme for the whole desktop. On the Pi's own screen PhotonOS loads the theme's exact colours.",
         "Glyphs": "auto picks simple characters on the Pi screen, fancy ones over SSH.",
         "Clock": "Show time as 24-hour (14:30) or 12-hour (2:30 PM).",
         "Temperature": "Celsius or Fahrenheit for CPU temperature and weather.",
@@ -387,7 +387,7 @@ class Settings(App):
         q.spark(12, 0, q.w, [abs((i % 16) - 8) for i in range(q.w)], A("acc2"))
         for i, l in enumerate(LOGO):
             q.put(14 + i, 0, l[: q.w], A("acc"))
-        q.put(18, 0, "colors: %s" % ("256" if self.A.rich else "8 (console)"), A("dim"))
+        q.put(18, 0, "colors: %s" % ("256" if self.A.rich else "16, theme colours loaded" if getattr(self.A, "vt", False) else "8 (console)"), A("dim"))
         q.put(19, 0, "glyphs: %s" % GL.mode, A("dim"))
         if os.environ.get("TERM") == "linux":   # the font only applies to the Pi's own screen
             q.put(20, 0, "Tip: pick the Terminus font in", A("dim"))

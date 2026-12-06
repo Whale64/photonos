@@ -10,6 +10,13 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.3.5", "Real theme colours on the Pi's screen", [
+        "Themes now look the same on the Pi's own screen as over Raspberry Pi Connect or SSH. "
+        "PhotonOS loads each theme's exact colours into the console, so Glacier gets its navy bars, "
+        "ice-blue highlights and charcoal background instead of plain cyan and bright blue.",
+        "Highlighted items (the selected tile, tab and setting) are easy to read again.",
+        "Programs you open from PhotonOS, and the console after you exit, keep their normal colours.",
+    ]),
     ("1.3.4", "Console fonts done right", [
         "No more # on the Pi's screen at any font size: Console font now uses a character set that "
         "has the half blocks and shades PhotonOS draws, and PhotonOS swaps any symbol your font "
