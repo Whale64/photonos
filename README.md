@@ -35,7 +35,7 @@ Then type `photon` to start it. Other options: `photon --app Monitor`, `photon -
 **Update:** open the **Updater** app (Settings tab). It checks GitHub for new releases, shows what's new, and installs
 an update with one key, then restarts PhotonOS. PhotonOS also checks a few times a day on its own and puts a **NEW**
 badge on the Updater tile when there's an update (turn this off under Settings → Update checks). Running the one-liner
-again works too. Your settings, notes and todos are always kept.
+again works too. Your settings, notes and todos are always kept. After an update, a **What's new** screen lists the changes once (open it again any time by searching for "what").
 
 **Uninstall:** `curl -fsSL https://raw.githubusercontent.com/Whale64/photonos/main/uninstall.sh | bash`
 

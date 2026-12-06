@@ -1,0 +1,125 @@
+"""Release notes, shown once after PhotonOS is updated (and any time from the search palette).
+
+Add a new entry at the TOP of RELEASES and bump core.VERSION whenever you ship something.
+"""
+import curses
+import re
+import textwrap
+
+from . import core
+from .core import GL, ListView, is_enter, KEY_ESC
+
+RELEASES = [
+    ("1.2.0", "GUI apps, RAM & Swap, What's new", [
+        "GUI apps: the new GUI tab lists graphical apps (Thonny, Chromium, VLC...). "
+        "They open full-screen on the Pi's monitor and closing one brings you back here.",
+        "GUI Setup adds graphics support with one key and suggests light apps for the Pi 3.",
+        "RAM & Swap (Settings > RAM & swap): see RAM, zram and swap use, turn on zram with one key, "
+        "set swappiness and the swap file size.",
+        "This What's new screen, shown once after each update. Open it again any time: press / and type \"what\".",
+        "Fire and Aquarium can be your screensaver (Settings > Screensaver).",
+        "News opens stories in the Browser window you already have open.",
+    ]),
+    ("1.1.0", "41 new apps, Installed programs, Updater", [
+        "41 new apps, for 79 in total:",
+        "Tools: Hex View, Bases, Encoder, Regex, Journal, Habits, Budget, Contacts, Countdown, "
+        "Flashcards, Morse, Dice, Char Table, Colors.",
+        "Games: Sudoku, Hangman, Bricks, Four in a Row, Memory, Maze, Dodge, Reaction, Scramble, "
+        "Guess, RPS, Fire, Aquarium.",
+        "System: Cron, Users, Cleaner, Boot Time, Hardware, Audio, Benchmark, Bluetooth.",
+        "Network: Ports, Remote Access, Browser, News, Wiki.",
+        "Installed tab: terminal programs on your Pi (htop, vim, mc...) get Home tiles. Anything you install "
+        "with Packages shows up there. Press + to add any command, - to remove one.",
+        "Updater: checks GitHub for new versions and installs them with one key. A NEW badge appears "
+        "on its tile when there's an update.",
+    ]),
+    ("1.0.0", "First release", [
+        "38 apps, 8 themes, mouse support, Favorites, a welcome tour and help on F1.",
+    ]),
+]
+
+
+def _v(s):
+    return tuple(int(n) for n in re.findall(r"\d+", s or "")[:3]) or (0,)
+
+
+def releases_since(version):
+    """Releases newer than `version` (all of them if version is empty)."""
+    return [r for r in RELEASES if _v(r[0]) > _v(version)] if version else RELEASES[:1]
+
+
+def build_lines(releases, width):
+    lines = []   # (text, role)
+    for i, (ver, title, items) in enumerate(releases):
+        if i:
+            lines.append(("", "norm"))
+        lines.append(("%s PhotonOS %s  %s" % (GL.diamond if hasattr(GL, "diamond") else "*", ver, title), "acc"))
+        lines.append(("", "norm"))
+        for item in items:
+            wrapped = textwrap.wrap(item, max(20, width - 4)) or [""]
+            lines.append(("  %s %s" % (GL.bullet, wrapped[0]), "norm"))
+            for more in wrapped[1:]:
+                lines.append(("    " + more, "norm"))
+    return lines
+
+
+def show(shell, since=None, everything=False):
+    """Show the What's new dialog. since: the version the user had before updating."""
+    rels = RELEASES if everything else releases_since(since)
+    if not rels:
+        return
+    A = shell.theme
+    lv = ListView([])
+    state = {"w": 0}
+    title = " What's new in PhotonOS %s " % core.VERSION
+
+    def draw(c):
+        w = min(76, c.w - 4)
+        h = min(max(12, c.h - 6), c.h - 2)
+        inner = shell._dialog_box(c, h, w, title, "acc")
+        if state["w"] != inner.w:
+            state["w"] = inner.w
+            lv.set(build_lines(rels, inner.w), keep=False)
+        sub = ("Updated from %s" % since) if since and not everything else "All releases"
+        inner.put(0, 0, sub, A("dim"))
+        body_h = inner.h - 3
+
+        def row(cc, y, x, ww, item, sel):
+            text, role = item
+            cc.put(y, x, text[:ww], A(role))
+        lv.sel = lv.top          # scroll as a page, no selection bar
+        lv.draw(inner, 1, 0, body_h, inner.w, row, attr_sb=A("box"))
+        more = len(lv.items) > body_h
+        hint = "Up/Down to scroll   " if more else ""
+        btn = "  Got it  "
+        inner.put(inner.h - 1, 0, hint + ("Enter to close" if not more else ""), A("dim"))
+        bx = inner.w - len(btn)
+        inner.put(inner.h - 1, bx, btn, A("sel"))
+        inner.hit(inner.h - 1, bx, 1, len(btn), ("key", 10))
+
+    def key(k):
+        if is_enter(k) or k in (KEY_ESC, "q", " "):
+            return True
+        n = len(lv.items)
+        if k in (curses.KEY_DOWN, "j"):
+            lv.top = min(max(0, n - 1), lv.top + 1)
+        elif k in (curses.KEY_UP, "k"):
+            lv.top = max(0, lv.top - 1)
+        elif k == curses.KEY_NPAGE:
+            lv.top = min(max(0, n - 1), lv.top + 10)
+        elif k == curses.KEY_PPAGE:
+            lv.top = max(0, lv.top - 10)
+        return None
+    shell.modal(draw, key)
+
+
+def check_after_update(shell):
+    """Call at start-up: shows the notes once when the version changed since the last run."""
+    cfg = shell.cfg
+    last = cfg["last_version"] or ""
+    if last == core.VERSION:
+        return
+    if last or cfg["welcomed"]:
+        # welcomed but no last_version means an update from before this feature existed
+        show(shell, since=last or "1.0.0")
+    cfg["last_version"] = core.VERSION

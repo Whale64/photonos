@@ -945,6 +945,7 @@ class Shell:
             ("Screensaver now", "Fun", ("saver", None)),
             ("Help / keyboard shortcuts", "Help", ("help", None)),
             ("Welcome tour", "Help", ("tour", None)),
+            ("What's new", "Help", ("whatsnew", None)),
             ("Add a program to Home", "Installed", ("addprog", None)),
             ("Rescan installed programs", "Installed", ("rescan", None)),
             ("Restart PhotonOS", "Power", ("restart", None)),
@@ -1040,6 +1041,9 @@ class Shell:
             self.help()
         elif kind == "tour":
             self.welcome()
+        elif kind == "whatsnew":
+            from . import whatsnew
+            whatsnew.show(self, everything=True)
         elif kind == "addprog":
             self.add_program()
         elif kind == "rescan":
@@ -1350,9 +1354,14 @@ class Shell:
     def run(self):
         if self.cfg["splash"]:
             self.splash()
+        from . import whatsnew
         if not self.cfg["welcomed"]:
             self.draw_frame()
             self.welcome()
+            self.cfg["last_version"] = core.VERSION
+        else:
+            self.draw_frame()
+            self.safe(whatsnew.check_after_update, self)
         last_sec = -1
         while True:
             target = self.current
