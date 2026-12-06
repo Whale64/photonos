@@ -5,7 +5,7 @@ import os
 import sys
 import time
 
-VERSION = "1.3.5"
+VERSION = "1.4.0"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")
@@ -151,7 +151,7 @@ def reset_console_palette():
 
 
 ROLES = ["norm", "dim", "acc", "acc2", "ok", "warn", "err", "sel", "bar", "barhi",
-         "box", "title", "input", "selbar", "hi", "inv2"]
+         "box", "title", "input", "selbar", "hi", "inv2", "shadow"]
 
 
 class Theme:
@@ -182,6 +182,7 @@ class Theme:
                 "box": (t["box"], t["bg"], 0), "title": (t["acc2"], t["bg"], BOLD),
                 "input": (t["fg"], t["bar"], 0), "selbar": (t["bg"], t["acc2"], BOLD),
                 "hi": (231, t["bg"], BOLD), "inv2": (t["bg"], t["acc2"], BOLD),
+                "shadow": (t["dim"], 16, 0),
             }
         elif on_vt():
             # The Pi's own screen: load the theme's real colours into the console palette (see
@@ -200,7 +201,7 @@ class Theme:
                 "bar": (W, BL, 0), "barhi": (C, BL, BOLD),
                 "box": (BL, B, BOLD), "title": (M, B, BOLD),
                 "input": (W, BL, 0), "selbar": (B, M, 0),
-                "hi": (W, B, BOLD), "inv2": (B, M, 0),
+                "hi": (W, B, BOLD), "inv2": (B, M, 0), "shadow": (B, B, 0),
             }
         else:
             a, b, br = t["a8"], t["b8"], t["bar8"]
@@ -211,7 +212,7 @@ class Theme:
                 "err": (R, B, BOLD), "sel": (B, a, 0), "bar": (barfg, br, 0),
                 "barhi": (barfg, br, BOLD), "box": (a, B, 0), "title": (b, B, BOLD),
                 "input": (W, BL if br != BL else B, BOLD), "selbar": (B, b, 0),
-                "hi": (W, B, BOLD), "inv2": (B, b, 0),
+                "hi": (W, B, BOLD), "inv2": (B, b, 0), "shadow": (B, B, 0),
             }
         for i, role in enumerate(ROLES, start=1):
             fg, bg, extra = spec[role]
@@ -232,13 +233,13 @@ class Glyphs:
                  spark="▁▂▃▄▅▆▇█", full="█", light="░", mid="▒", dense="▓", deg="°",
                  diamond="◆", up="▲", down="▼", star="★", note="♪", dot="·",
                  sep="│", folder="▣", file="▢", ell="…", heart="♥", play="▶", pause="‖",
-                 htop="▀", hbot="▄", hh="━", vv="┃")
+                 htop="▀", hbot="▄", hh="━", vv="┃", track="─", eighths="▏▎▍▌▋▊▉")
     SAFE = dict(tl="┌", tr="┐", bl="└", br="┘", h="─", v="│", lt="├", rt="┤",
                 arrow=">", larrow="<", bullet="*", empty="o", check="+", cross="x",
                 spark=" ░▒▓█", full="█", light="░", mid="▒", dense="▓", deg="°",
                 diamond="*", up="^", down="v", star="*", note="#", dot="·",
                 sep="│", folder="+", file="-", ell="~", heart="<3", play=">", pause="=",
-                htop="▀", hbot="▄", hh="─", vv="│")
+                htop="▀", hbot="▄", hh="─", vv="│", track="░", eighths="")
 
     def __init__(self):
         self.mode = "fancy"
@@ -357,9 +358,18 @@ class Canvas:
 
     def bar(self, y, x, w, frac, attr_on, attr_off, label=None):
         frac = max(0.0, min(1.0, frac or 0.0))
-        n = int(round(frac * w))
-        self.put(y, x, GL.full * n, attr_on)
-        self.put(y, x + n, GL.light * (w - n), attr_off)
+        parts = GL.eighths
+        if parts:                                   # smooth: fill in eighths of a cell
+            units = int(round(frac * w * 8))
+            n, rem = divmod(units, 8)
+            self.put(y, x, GL.full * n, attr_on)
+            if rem and n < w:
+                self.put(y, x + n, parts[rem - 1], attr_on)
+                n += 1
+        else:
+            n = int(round(frac * w))
+            self.put(y, x, GL.full * n, attr_on)
+        self.put(y, x + n, GL.track * (w - n), attr_off)
 
     def spark(self, y, x, w, values, attr, maxv=None):
         vals = list(values)[-w:]
@@ -370,6 +380,19 @@ class Canvas:
         n = len(chars) - 1
         s = "".join(chars[max(0, min(n, int(v / mv * n + 0.5)))] for v in vals)
         self.put(y, x + w - len(s), s, attr)
+
+    def chart(self, y, x, h, w, values, attr, maxv, fmt, attr_grid, attr_label):
+        """graph() with a scale: faint gridlines at 0, 50% and 100% of maxv, labelled on the left."""
+        if h < 4 or w < 24:
+            return self.graph(y, x, h, w, values, attr, maxv)
+        labels = [(1.0, fmt(maxv)), (0.5, fmt(maxv / 2.0)), (0.0, fmt(0))]
+        lw = max(len(t) for _f, t in labels) + 1
+        gx, gw = x + lw, w - lw
+        for frac, text in labels:
+            r = int(round((1 - frac) * (h - 1)))
+            self.put(y + r, x, text.rjust(lw - 1), attr_label)
+            self.put(y + r, gx, GL.dot * gw, attr_grid)
+        self.graph(y, gx, h, gw, values, attr, maxv)
 
     def graph(self, y, x, h, w, values, attr, maxv=None):
         """Multi-row bar graph made of block characters."""

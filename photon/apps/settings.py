@@ -372,9 +372,13 @@ class Settings(App):
                 p.put(y, 1, label, A("norm"))
                 p.right(y, v + " ", A("acc") if kind not in ("run", "call") else A("dim"))
         desc = self.DESCRIPTIONS.get(self.options()[self.sel][0], "")
-        if p.h > len(self.options()) + 2:
-            p.hline(p.h - 3, 0, p.w, A("box"))
-            p.put(p.h - 2, 0, desc[: p.w], A("acc2"))
+        import textwrap
+        lines = textwrap.wrap(desc, max(10, p.w)) or [""]
+        n = min(len(lines), 3) if p.h > len(self.options()) + 2 + min(len(lines), 3) else 1
+        if p.h > len(self.options()) + 1 + n:
+            p.hline(p.h - 2 - n, 0, p.w, A("box"))
+            for i, line in enumerate(lines[:n]):
+                p.put(p.h - 1 - n + i, 0, line[: p.w], A("acc2"))
             p.put(p.h - 1, 0, "Left/Right changes, Enter opens, or click."[: p.w], A("dim"))
         q = self.panel(c, 0, lw, c.h, c.w - lw, "Preview  " + self.cfg["theme"])
         for i, role in enumerate(["norm", "dim", "acc", "acc2", "ok", "warn", "err", "title"]):

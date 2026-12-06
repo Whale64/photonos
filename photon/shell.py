@@ -9,7 +9,7 @@ import threading
 import time
 import traceback
 
-from . import consolefont, core
+from . import consolefont, consolemouse, core
 from .core import (GL, HITS, KEY_ESC, LOGO, Canvas, Config, LineEdit, ListView, Theme, big_width,
                    ctrl, data_path, draw_big, fmt_bytes, fmt_dur, is_back, is_char, is_enter)
 from .sysinfo import SysInfo
@@ -173,6 +173,19 @@ class Shell:
         os.execv(sys.executable, [sys.executable, "-c", boot, "--no-splash"])
 
     def set_mouse(self):
+        gpm = getattr(self, "gpm", None)
+        if gpm:
+            gpm.close()
+            self.gpm = None
+        if self.cfg["mouse"] and core.on_vt():
+            # The Pi's own screen: read gpm directly so clicks never turn into text selection
+            self.gpm = consolemouse.GpmMouse.connect()
+            if self.gpm:
+                try:
+                    curses.mousemask(0)
+                except curses.error:
+                    pass
+                return
         try:
             if self.cfg["mouse"]:
                 mask = curses.BUTTON1_PRESSED | getattr(curses, "BUTTON3_PRESSED", 0)
@@ -252,7 +265,45 @@ class Shell:
             return KEY_ESC
         return self.ESC_SEQ.get(seq, KEY_ESC)
 
+    def _wait_gpm(self):
+        """With the gpm mouse: wait for a key or a mouse event. Returns a mouse event, or None to read
+        a key (or time out) the normal way."""
+        pending = getattr(self, "_mouse_queue", None)
+        if pending:
+            return pending.pop(0)
+        import select
+        t = getattr(self, "_timeout", 1000)
+        self.scr.timeout(0)                       # anything ncurses already has buffered comes first
+        try:
+            k = self.scr.get_wch()
+            curses.ungetch(k) if isinstance(k, int) else curses.unget_wch(k)
+            return None
+        except curses.error:
+            pass
+        finally:
+            self.scr.timeout(t)
+        try:
+            r, _w, _x = select.select([sys.stdin, self.gpm], [], [], None if t < 0 else t / 1000.0)
+        except (OSError, ValueError):
+            return None
+        if self.gpm in r:
+            evs = self.gpm.read()
+            if evs:
+                self._mouse_queue = evs[1:]
+                return evs[0]
+            if sys.stdin not in r:
+                return "none"
+        if not r:
+            return "none"
+        return None
+
     def getkey(self):
+        if getattr(self, "gpm", None):
+            ev = self._wait_gpm()
+            if ev == "none":
+                return None
+            if ev is not None:
+                return ev
         try:
             k = self.scr.get_wch()
         except curses.error:
@@ -358,6 +409,9 @@ class Shell:
         curses.def_prog_mode()
         curses.endwin()
         core.reset_console_palette()        # other programs get the normal console colours
+        if getattr(self, "gpm", None):       # and the console mouse
+            self.gpm.close()
+            self.gpm = None
         rc = None
         try:
             print("\033[2J\033[H\033[1;36m◆ PhotonOS\033[0m  %s\n" % (title or (cmd if isinstance(cmd, str) else " ".join(cmd))))
@@ -374,6 +428,7 @@ class Shell:
                 pass
         curses.reset_prog_mode()
         curses.raw()
+        self.set_mouse()
         if self.theme.vt:
             self.apply_look()                # put the theme's colours back
         self.repaint()
@@ -553,11 +608,11 @@ class Shell:
             need = len(key) + len(label) + 4
             if x + need > c.w - 1:
                 break
-            c.put(0, x, " %s " % key, A("selbar"))
-            c.put(0, x + len(key) + 2, " " + label, A("bar"))
+            c.put(0, x, key, A("barhi"))
+            c.put(0, x + len(key) + 1, label, A("bar"))
             hk = self.hint_key(key)
             if hk is not None:
-                c.hit(0, x, 1, need - 1, ("key", hk))
+                c.hit(0, x, 1, need - 2, ("key", hk))
             x += need
         n = len(self.tasks)
         if n:
@@ -588,6 +643,12 @@ class Shell:
             # cell now and then puts the screen right again within a few seconds, without flicker.
             self._full_paint = time.time()
             self.check_size()
+            if self.theme.vt:
+                try:
+                    sys.__stdout__.write(core.console_palette(core.THEMES[self.theme.name]))
+                    sys.__stdout__.flush()
+                except (OSError, ValueError, KeyError):
+                    pass
             try:
                 scr.redrawwin()
             except curses.error:
@@ -752,7 +813,9 @@ class Shell:
         A = self.theme
         s = self.sys
         w = c.w - 1
-        h1 = 15
+        h2 = max(4, min(len(self.tasks) + 2, 9))
+        extra = max(0, min(5, c.h - 15 - h2 - 5))      # some spare rows go to a taller CPU graph
+        h1 = 15 + extra
         inner = c.sub(1, 2, h1 - 2, w - 4)
         c.box(0, 0, h1, w, A("box"), "System", A("title"))
         bw = inner.w - 9
@@ -773,18 +836,23 @@ class Shell:
             yy += 1
         yy += 1
         inner.put(yy, 0, "CPU history", A("dim"))
-        inner.graph(yy + 1, 0, 3, inner.w, s.cpu_hist, A("acc"), maxv=100)
-        yy += 5
+        inner.graph(yy + 1, 0, 3 + extra, inner.w, s.cpu_hist, A("acc"), maxv=100)
+        yy += 5 + extra
         inner.put(yy, 0, "%s %s/s" % (GL.down, fmt_bytes(s.rx_rate)), A("ok"))
         inner.put(yy, inner.w // 2, "%s %s/s" % (GL.up, fmt_bytes(s.tx_rate)), A("acc2"))
         yy += 1
         inner.put(yy, 0, (s.freq and "%d MHz" % s.freq or "") + "  up " + fmt_dur(s.uptime), A("dim"))
-        # running
-        h2 = max(4, min(len(self.tasks) + 2, 9))
+        # running: takes whatever height is left above the tip
+        h3 = 5
+        if h1 + h2 + h3 <= c.h:
+            h2 = max(h2, c.h - h1 - h3)
         if h1 + h2 <= c.h:
             c.box(h1, 0, h2, w, A("box"), "Running", A("title"))
             if not self.tasks:
                 c.put(h1 + 1, 2, "nothing yet", A("dim"))
+                if h2 >= 7:
+                    c.put(h1 + 3, 2, "Open apps stay running here."[: w - 4], A("dim"))
+                    c.put(h1 + 4, 2, "F3 switches between them."[: w - 4], A("dim"))
             for i, t in enumerate(self.tasks[: h2 - 2]):
                 c.put(h1 + 1 + i, 2, "%s %s" % (GL.bullet, t.title())[: w - 4], A("ok"))
                 c.hit(h1 + 1 + i, 1, 1, w - 2, ("task", t))
@@ -884,7 +952,7 @@ class Shell:
         h = min(h, c.h - 2)
         y = (c.h - h) // 2
         x = (c.w - w) // 2
-        c.clear_rect(y + 1, x + 2, h, w, A("bar"))  # drop shadow
+        c.clear_rect(y + 1, x + 2, h, w, A("shadow"))  # drop shadow
         c.box(y, x, h, w, A(role), title, A("title"), fill=A("norm"))
         return c.sub(y + 1, x + 2, h - 2, w - 4)
 
@@ -1045,12 +1113,27 @@ class Shell:
             lv.set([it for sc, it in sorted(scored, key=lambda t: -t[0]) if sc > 0], keep=False)
         refilter()
 
+        def matched(label):
+            """Positions of the letters the search text matched in label."""
+            q, low = ed.text.lower(), label.lower()
+            if not q:
+                return ()
+            at = low.find(q)
+            if at >= 0:
+                return range(at, at + len(q))
+            out, i = [], 0
+            for pos, ch in enumerate(low):
+                if i < len(q) and ch == q[i]:
+                    out.append(pos)
+                    i += 1
+            return out
+
         def draw(c):
-            w = min(64, c.w - 4)
-            h = min(20, c.h - 4)
+            w = min(70, c.w - 4)
+            h = min(19, c.h - 4)
             y = max(1, (c.h - h) // 3)
             x = (c.w - w) // 2
-            c.clear_rect(y + 1, x + 2, h, w, A("bar"))
+            c.clear_rect(y + 1, x + 2, h, w, A("shadow"))
             c.box(y, x, h, w, A("acc"), "Search", A("title"), fill=A("norm"))
             inner = c.sub(y + 1, x + 2, h - 2, w - 4)
             inner.put(0, 0, GL.arrow + " ", A("acc"))
@@ -1060,11 +1143,29 @@ class Shell:
             def row(cc, yy, xx, ww, it, sel):
                 label, tag, _ = it
                 cc.put(yy, xx, (" " + label).ljust(ww), A("sel") if sel else A("norm"))
+                for pos in matched(label):
+                    if pos + 1 < ww:
+                        cc.put(yy, xx + 1 + pos, label[pos], A("sel") | curses.A_UNDERLINE if sel else A("acc"))
                 cc.put(yy, xx + ww - len(tag) - 1, tag, A("sel") if sel else A("dim"))
+            body = inner.h - 5
             if lv.items:
-                lv.draw(inner, 2, 0, inner.h - 2, inner.w, row, attr_sb=A("box"))
+                lv.draw(inner, 2, 0, body, inner.w, row, attr_sb=A("box"))
             else:
-                inner.put(3, 1, "No matches", A("dim"))
+                inner.put(3, 1, "No matches. Try fewer letters.", A("dim"))
+            inner.hline(inner.h - 3, 0, inner.w, A("box"))
+            cur = lv.current
+            if cur:
+                kind, val = cur[2]
+                info = getattr(val, "desc", "") if kind == "app" else cur[1]
+                inner.put(inner.h - 2, 1, (info or "")[: inner.w - 2], A("dim"))
+            n = len(lv.items)
+            inner.put(inner.h - 1, 1, "%d result%s" % (n, "" if n == 1 else "s"), A("dim"))
+            keys = [("Enter", "open"), ("%s%s" % (GL.up, GL.down), "move"), ("Esc", "close")]
+            xx = inner.w - sum(len(k) + len(l) + 3 for k, l in keys)
+            for k, l in keys:
+                inner.put(inner.h - 1, xx, k, A("acc"))
+                inner.put(inner.h - 1, xx + len(k) + 1, l, A("dim"))
+                xx += len(k) + len(l) + 3
 
         def key(k):
             if k == KEY_ESC:
@@ -1206,7 +1307,7 @@ class Shell:
         def draw(c):
             w, h = min(74, c.w - 2), min(22, c.h - 2)
             y0, x0 = (c.h - h) // 2, (c.w - w) // 2
-            c.clear_rect(y0 + 1, x0 + 2, h, w, A("bar"))
+            c.clear_rect(y0 + 1, x0 + 2, h, w, A("shadow"))
             c.box(y0, x0, h, w, A("acc"), "Welcome to PhotonOS", A("title"), fill=A("norm"))
             p = c.sub(y0 + 1, x0 + 3, h - 2, w - 6)
             step = steps[st["i"]]

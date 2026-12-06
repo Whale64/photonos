@@ -102,7 +102,8 @@ class Monitor(App):
         if s.freq:
             p.right(y, "%d MHz" % s.freq, A("acc2"))
         y += 1
-        p.graph(y, 0, p.h - y, p.w, s.cpu_hist, A("acc"), maxv=100)
+        pct = lambda v: "%d%%" % v
+        p.chart(y, 0, p.h - y, p.w, s.cpu_hist, A("acc"), 100, pct, A("box"), A("dim"))
         # Memory
         p = self.panel(c, 0, hw, hh, c.w - hw, "Memory  %s / %s" % (fmt_bytes(s.mem_used), fmt_bytes(s.mem_total)))
         p.put(0, 0, "RAM ", A("dim"))
@@ -113,7 +114,7 @@ class Monitor(App):
         p.bar(1, 5, p.w - 12, sf, A("warn"), A("box"))
         p.put(1, p.w - 6, "%5.1f%%" % (sf * 100), A("norm"))
         p.put(2, 0, "avail %s   cached %s   swap %s" % (fmt_bytes(s.mem_avail), fmt_bytes(getattr(s, "mem_cached", 0)), fmt_bytes(s.swap_total)), A("dim"))
-        p.graph(3, 0, p.h - 3, p.w, s.mem_hist, A("acc2"), maxv=100)
+        p.chart(3, 0, p.h - 3, p.w, s.mem_hist, A("acc2"), 100, pct, A("box"), A("dim"))
         # Thermal
         p = self.panel(c, hh, 0, c.h - hh, hw, "Thermal  " + self.os.fmt_temp(s.temp))
         if s.temp is None:
@@ -131,7 +132,7 @@ class Monitor(App):
                 p.put(1, 0, "! " + bad[0], A("err"))
         else:
             p.put(1, 0, "throttle status n/a", A("dim"))
-        p.graph(2, 0, p.h - 2, p.w, s.temp_hist, A("warn"), maxv=90)
+        p.chart(2, 0, p.h - 2, p.w, s.temp_hist, A("warn"), 90, lambda v: self.os.fmt_temp(v), A("box"), A("dim"))
         # Network & disk
         p = self.panel(c, hh, hw, c.h - hh, c.w - hw, "Network  " + s.ip)
         p.put(0, 0, "%s %9s/s" % (GL.down, fmt_bytes(s.rx_rate)), A("ok"))
@@ -144,8 +145,9 @@ class Monitor(App):
         p.put(1, p.w - 16, "%s/%s" % (fmt_bytes(used), fmt_bytes(total)), A("norm"))
         gh = p.h - 2
         mx = max(max(s.rx_hist), max(s.tx_hist), 1024)
-        p.graph(2, 0, gh, p.w // 2 - 1, s.rx_hist, A("ok"), maxv=mx)
-        p.graph(2, p.w // 2 + 1, gh, p.w - p.w // 2 - 1, s.tx_hist, A("acc2"), maxv=mx)
+        rate = lambda v: fmt_bytes(v) + "/s"
+        p.chart(2, 0, gh, p.w // 2 - 1, s.rx_hist, A("ok"), mx, rate, A("box"), A("dim"))
+        p.chart(2, p.w // 2 + 1, gh, p.w - p.w // 2 - 1, s.tx_hist, A("acc2"), mx, rate, A("box"), A("dim"))
 
     def draw_compact(self, c):
         A, s = self.A, self.sys

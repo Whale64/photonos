@@ -10,6 +10,18 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.4.0", "A cleaner, calmer look", [
+        "Cleaner key bar at the bottom of every screen: keys in your theme's accent colour instead of "
+        "bright blocks.",
+        "Meters fill smoothly (in eighths of a character) over a thin track, in terminals that support it.",
+        "Search highlights the letters you typed, shows what the selected app does, and lists its keys.",
+        "Monitor's graphs have a scale with faint gridlines, so a quiet Pi no longer looks like an empty panel.",
+        "The Home sidebar fills its space: a taller CPU graph and a Running panel that explains itself.",
+        "Pop-ups cast a proper dark shadow.",
+        "Mouse on the Pi's own screen: clicks always register now, even if the mouse moves a little, "
+        "and clicking no longer highlights text in white. (Hold Shift and drag to select text.)",
+        "Theme colours come back properly after closing a GUI app.",
+    ]),
     ("1.3.5", "Real theme colours on the Pi's screen", [
         "Themes now look the same on the Pi's own screen as over Raspberry Pi Connect or SSH. "
         "PhotonOS loads each theme's exact colours into the console, so Glacier gets its navy bars, "
