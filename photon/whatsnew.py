@@ -10,6 +10,14 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.6.0", "AI Chat", [
+        "New app: AI Chat. Talk to a small AI model that runs on the Pi itself through Ollama - "
+        "nothing you type leaves the Pi.",
+        "Two models to pick from (Ctrl+O): Qwen 2.5 0.5B for general chat, and Qwen 2.5 Coder 0.5B "
+        "for programming help. Each is about 400 MB, small enough for a Pi 3.",
+        "AI Chat installs Ollama and downloads the model for you (with a progress bar), shows answers "
+        "as they're written, and remembers your chat. Ctrl+X stops an answer, Ctrl+N starts a new chat.",
+    ]),
     ("1.5.2", "Coming back from GUI apps, and a pointer that stays", [
         "If a GUI app or its window manager crashes, PhotonOS now takes the screen and keyboard back "
         "itself, so you don't come back to a scrambled screen or dead keys.",

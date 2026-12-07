@@ -23,7 +23,7 @@ REGISTRY = [
     settings.Settings, settings.About,
 ]
 
-PACKS = ["more_system", "more_net", "more_tools", "more_fun", "gui_setup", "web", "memory", "updater"]
+PACKS = ["more_system", "more_net", "more_tools", "more_fun", "gui_setup", "web", "memory", "updater", "ai_chat"]
 PACK_ERRORS = {}
 
 for _name in PACKS:
