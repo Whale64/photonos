@@ -54,12 +54,13 @@ def tty_name():
 
 
 class GpmMouse:
-    pointer = None          # gpm draws its own pointer
     kind = "gpm"
 
     def __init__(self, sock):
         self.sock = sock
         self.buf = b""
+        self.pointer = None
+        self.moved = False
 
     @classmethod
     def connect(cls):
@@ -73,13 +74,14 @@ class GpmMouse:
             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             s.settimeout(1)
             s.connect(GPMCTL)
-            # we take presses, releases and drags; gpm keeps drawing the pointer (moves).
+            # we take everything, moves too, and draw the pointer ourselves: gpm's own pointer gets
+            # wiped out whenever PhotonOS repaints, so it seemed to vanish at random.
             # With Shift held, gpm gets everything, so Shift+drag still selects text.
-            s.sendall(CONNECT.pack(GPM_DOWN | GPM_UP | GPM_DRAG, GPM_MOVE, 0,
+            s.sendall(CONNECT.pack(GPM_DOWN | GPM_UP | GPM_DRAG | GPM_MOVE, 0, 0,
                                    0xFFFF & ~SHIFT_MODS, os.getpid(), vc))
             s.setblocking(False)
-            # gpm turns a client away by hanging up straight after reading the request (it sends
-            # nothing to one it accepts, because we don't ask for motion events)
+            # gpm turns a client away by hanging up straight after reading the request (one it
+            # accepts gets the pointer's position, or nothing yet)
             r, _w, _x = select.select([s], [], [], 0.15)
             if r and not s.recv(1, socket.MSG_PEEK):
                 s.close()
@@ -119,6 +121,10 @@ class GpmMouse:
         while len(self.buf) >= EVENT.size:
             ev = EVENT.unpack(self.buf[:EVENT.size])
             self.buf = self.buf[EVENT.size:]
+            pos = (max(0, ev[6] - 1), max(0, ev[5] - 1))
+            if pos != self.pointer:
+                self.pointer = pos
+                self.moved = True
             ev = convert(ev)
             if ev:
                 out.append(ev)

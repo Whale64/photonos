@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")
@@ -205,13 +205,48 @@ def wait_text_mode(timeout=5.0):
         try:
             buf = fcntl.ioctl(sys.__stdout__.fileno(), KDGETMODE, struct.pack("i", 0))
             if struct.unpack("i", buf)[0] == KD_TEXT:
+                fix_keyboard_mode()
                 return waited
         except (OSError, ValueError, AttributeError):
             return waited
         if time.time() > end:
+            force_text_mode()
             return True
         waited = True
         time.sleep(0.05)
+
+
+KDSETMODE, KDSKBMODE, K_UNICODE = 0x4B3A, 0x4B45, 0x03
+
+
+def fix_keyboard_mode():
+    """A crashed compositor can leave the keyboard switched off (keys do nothing). Put it back."""
+    import fcntl
+    import struct
+    try:
+        fd = sys.__stdout__.fileno()
+        mode = struct.unpack("i", fcntl.ioctl(fd, 0x4B44, struct.pack("i", 0)))[0]    # KDGKBMODE
+        if mode not in (K_UNICODE, 0x01):                                            # unicode / xlate
+            fcntl.ioctl(fd, KDSKBMODE, K_UNICODE)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def force_text_mode():
+    """Take the console back from a graphical program that crashed without handing it back: text
+    mode on, keyboard back to normal (the console's own user may do this on its own terminal)."""
+    import fcntl
+    try:
+        fd = sys.__stdout__.fileno()
+        fcntl.ioctl(fd, KDSETMODE, KD_TEXT)
+    except (OSError, ValueError, AttributeError):
+        pass
+    fix_keyboard_mode()
+    try:
+        sys.__stdout__.write("\033c")            # reset the console's state (colours, modes)
+        sys.__stdout__.flush()
+    except (OSError, ValueError, AttributeError):
+        pass
 
 
 def hide_console_cursor():

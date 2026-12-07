@@ -95,7 +95,10 @@ def split_command(cfg, name, cmd, log, urlbar=None):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     app_sh, panel_sh, conf = data_path("gui-app.sh"), data_path("gui-panel.sh"), data_path("gui-sway.conf")
     with open(app_sh, "w") as f:
-        f.write("#!/bin/sh\n%s\nswaymsg exit\n" % cmd)
+        # the app's exit code tells PhotonOS afterwards whether it crashed
+        # (unless the user closed it on purpose, which writes "quit" there first)
+        st = shlex.quote(data_path("gui-app.status"))
+        f.write("#!/bin/sh\n%s\nrc=$?\n[ -e %s ] || echo $rc > %s\nswaymsg exit\n" % (cmd, st, st))
     boot = "import sys; sys.path.insert(0, %r); from photon.guipanel import main; main(sys.argv[1])" % root
     with open(panel_sh, "w") as f:
         # start at the final size: if foot opens at its default 700x500 and sway then shrinks it, the
@@ -134,11 +137,11 @@ output * bg #{bg} solid_color
 gaps left {pw}
 {kb}no_focus [app_id="photon-panel"]
 for_window [app_id="photon-panel"] floating enable, sticky enable, resize set width {pw} px height {h} px, move absolute position 0 0
-bindsym Ctrl+Mod1+q exec swaymsg exit
-bindsym Ctrl+Mod1+BackSpace exec swaymsg exit
+bindsym Ctrl+Mod1+q exec sh -c 'echo quit > {status}; swaymsg exit'
+bindsym Ctrl+Mod1+BackSpace exec sh -c 'echo quit > {status}; swaymsg exit'
 {bar}exec sh {panel}
 exec sh {app}
-""".format(bg=bg, pw=pw, h=h, kb=kb, bar=bar, panel=shlex.quote(panel_sh), app=shlex.quote(app_sh)))
+""".format(status=shlex.quote(data_path("gui-app.status")), bg=bg, pw=pw, h=h, kb=kb, bar=bar, panel=shlex.quote(panel_sh), app=shlex.quote(app_sh)))
     return "exec sway -c %s 2>>%s" % (shlex.quote(conf), shlex.quote(log))
 
 
@@ -330,11 +333,31 @@ def launch(shell, name, cmd, urlbar=None):
             fh.write("\n--- %s: %s\n" % (name, cmd))
     except OSError:
         pass
+    status_file = data_path("gui-app.status")
+    try:
+        os.remove(status_file)
+    except OSError:
+        pass
+    ooms = _oom_kills()
     rc = shell.run_external(full, pause=False, shell=True, title="Opening %s (close it or press Ctrl+Alt+Q to come back)" % name)
     try:
         shell.scr.clear()        # the screen was in graphics mode: repaint everything
     except Exception:
         pass
+    if split and rc in (0, None):
+        try:
+            with open(status_file) as f:
+                st = f.read().strip()
+            if st != "quit":
+                rc = int(st or 0)                  # the app's own exit code, not sway's
+        except (OSError, ValueError):
+            pass
+    if ooms is not None and (_oom_kills() or 0) > ooms:
+        shell.message("%s ran out of memory" % name, wrap(
+            "The Pi ran out of memory, so Linux closed a program to save itself. Web pages are the "
+            "biggest users: close other apps first, use simpler sites, or give the Pi more swap "
+            "(the RAM & Swap app)."), "err")
+        return rc, None
     if rc not in (0, None, 130, 143):
         tail = ""
         try:
@@ -344,9 +367,23 @@ def launch(shell, name, cmd, urlbar=None):
             tail = (hint or lines or [""])[-1][:160]
         except OSError:
             pass
-        shell.message("%s closed with an error (%s)" % (name, rc),
+        why = {134: "it crashed (abort)", 135: "it crashed (bus error)", 136: "it crashed (maths error)",
+               137: "it was killed", 139: "it crashed (segmentation fault)"}.get(rc, "error %s" % rc)
+        shell.message("%s closed unexpectedly: %s" % (name, why),
                       wrap((tail + "\n\n" if tail else "") + "Details are in:\n" + log.replace(os.path.expanduser("~"), "~", 1)), "err")
     return rc, None
+
+
+def _oom_kills():
+    """How many programs the kernel has closed for lack of memory since boot."""
+    try:
+        with open("/proc/vmstat") as f:
+            for line in f:
+                if line.startswith("oom_kill "):
+                    return int(line.split()[1])
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 class GuiApp(App):

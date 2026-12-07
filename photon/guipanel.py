@@ -60,6 +60,12 @@ class Panel:
         return self.theme(role)
 
     def close_app(self):
+        try:
+            from .core import data_path
+            with open(data_path("gui-app.status"), "w") as f:
+                f.write("quit")                  # closed on purpose, not a crash
+        except OSError:
+            pass
         subprocess.call(["swaymsg", "exit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def section(self, c, y, title):

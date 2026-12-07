@@ -10,6 +10,14 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.5.2", "Coming back from GUI apps, and a pointer that stays", [
+        "If a GUI app or its window manager crashes, PhotonOS now takes the screen and keyboard back "
+        "itself, so you don't come back to a scrambled screen or dead keys.",
+        "When a GUI app crashes, PhotonOS now says so and why. If the Pi ran out of memory, it tells "
+        "you that.",
+        "Mouse pointer: PhotonOS now draws it itself with gpm too, so it no longer vanishes whenever "
+        "the screen refreshes.",
+    ]),
     ("1.5.1", "Web: the dark block is gone", [
         "Web and other GUI apps: a dark block often covered the top-left of the page. It was left behind "
         "by the stats panel and address bar, which opened big and were then shrunk; the Pi 3 never "
