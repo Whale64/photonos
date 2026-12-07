@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 REPO = "Whale64/photonos"
 CONFIG_DIR = os.path.expanduser("~/.config/photonos")
 DATA_DIR = os.path.expanduser("~/.local/share/photonos")

@@ -10,6 +10,13 @@ from . import core
 from .core import GL, ListView, is_enter, KEY_ESC
 
 RELEASES = [
+    ("1.5.1", "Web: the dark block is gone", [
+        "Web and other GUI apps: a dark block often covered the top-left of the page. It was left behind "
+        "by the stats panel and address bar, which opened big and were then shrunk; the Pi 3 never "
+        "redrew the area they uncovered. They now open at their final size.",
+        "The screen is drawn by the graphics chip again (1.5.0 had moved it to the CPU), so windows "
+        "stay smooth. Web pages are still painted on the CPU, which is more reliable on the Pi 3.",
+    ]),
     ("1.5.0", "Mouse that works, sharper Web, and a big bug hunt", [
         "Mouse on the Pi's own screen: gpm refuses to talk to programs when your user doesn't own the "
         "console, then quietly keeps highlighting text. PhotonOS now notices and reads the mouse itself "

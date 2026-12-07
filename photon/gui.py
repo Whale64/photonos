@@ -98,8 +98,11 @@ def split_command(cfg, name, cmd, log, urlbar=None):
         f.write("#!/bin/sh\n%s\nswaymsg exit\n" % cmd)
     boot = "import sys; sys.path.insert(0, %r); from photon.guipanel import main; main(sys.argv[1])" % root
     with open(panel_sh, "w") as f:
-        f.write("#!/bin/sh\nexec foot --app-id=photon-panel --font=%s -o pad=0x0 python3 -c %s %s\n" % (
-            shlex.quote("monospace:pixelsize=%d" % font_px), shlex.quote(boot), shlex.quote(name)))
+        # start at the final size: if foot opens at its default 700x500 and sway then shrinks it, the
+        # Pi 3 never redraws the area it uncovered and a dark block stays over the app
+        f.write("#!/bin/sh\nexec foot --app-id=photon-panel --window-size-pixels=%dx%d --font=%s -o pad=0x0 "
+                "python3 -c %s %s\n" % (pw, h, shlex.quote("monospace:pixelsize=%d" % font_px),
+                                        shlex.quote(boot), shlex.quote(name)))
     bar = ""
     if urlbar:   # address bar across the top of the app area (Web); urlbar = file where surf writes its window id
         cell_h = int(font_px * 1.2 + 0.999)
@@ -107,8 +110,9 @@ def split_command(cfg, name, cmd, log, urlbar=None):
         bar_sh = data_path("gui-urlbar.sh")
         bboot = "import sys; sys.path.insert(0, %r); from photon.urlbar import main; main(sys.argv[1])" % root
         with open(bar_sh, "w") as f:
-            f.write("#!/bin/sh\nexec foot --app-id=photon-urlbar --font=%s -o pad=0x2 python3 -c %s %s\n" % (
-                shlex.quote("monospace:pixelsize=%d" % font_px), shlex.quote(bboot), shlex.quote(urlbar)))
+            f.write("#!/bin/sh\nexec foot --app-id=photon-urlbar --window-size-pixels=%dx%d --font=%s -o pad=0x2 "
+                    "python3 -c %s %s\n" % (w - pw, bh, shlex.quote("monospace:pixelsize=%d" % font_px),
+                                            shlex.quote(bboot), shlex.quote(urlbar)))
         bar = """gaps top {bh}
 no_focus [app_id="photon-urlbar"]
 for_window [app_id="photon-urlbar"] floating enable, sticky enable, resize set width {bw} px height {bh} px, move absolute position {pw} 0
@@ -288,16 +292,6 @@ WEBKIT_ENV = ("WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=
               "WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 WEBKIT_SKIA_GPU_PAINTING_THREADS=0 LIBGL_ALWAYS_SOFTWARE=1")
 
 
-def old_gpu():
-    """Pi 3, Zero 2 and older: the vc4 GPU, which only has OpenGL ES 2 and draws GUI windows badly."""
-    try:
-        with open("/proc/device-tree/model") as f:
-            model = f.read()
-    except OSError:
-        return False
-    return "Raspberry Pi" in model and not any(m in model for m in ("Pi 4", "Pi 400", "Pi 5", "Pi 500", "Compute Module 4", "Compute Module 5"))
-
-
 def launch(shell, name, cmd, urlbar=None):
     """Run a GUI app. Returns (rc, message-or-None)."""
     ok, how = status()
@@ -314,9 +308,6 @@ def launch(shell, name, cmd, urlbar=None):
     # stale or blank areas on the Pi 3's vc4 driver. Plain shared-memory buffers are reliable.
     # WebKit's own GPU paths misbehave there too.
     env = WEBKIT_ENV + " XWAYLAND_NO_GLAMOR=1 "
-    if old_gpu():
-        # draw the screen on the CPU too: slower, but every window shows completely
-        env += "WLR_RENDERER=pixman "
     xw = shutil.which("Xwayland")
     if xw:
         wrapper = data_path("xwayland-shm.sh")
